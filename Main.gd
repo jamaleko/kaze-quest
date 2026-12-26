@@ -419,14 +419,14 @@ func _load_room(r: Vector2):
 		walls.append(Rect2(224, 96, 16, 32))
 
 	if rkey == "1,2" and not door_unlocked:
-		door_rect = Rect2(304, 64, 16, 48)
+		door_rect = Rect2(296, 64, 16, 48)
 		walls.append(door_rect)
 
 	if rkey == "3,2" and seals < 3:
-		seal_gate_rect = Rect2(128, 164, 64, 16)
+		seal_gate_rect = Rect2(128, 156, 64, 16)
 		walls.append(seal_gate_rect)
 	elif rkey == "2,3" and seals < 3:
-		seal_gate_rect = Rect2(304, 64, 16, 48)
+		seal_gate_rect = Rect2(296, 64, 16, 48)
 		walls.append(seal_gate_rect)
 
 	if chest_map.has(rkey):
@@ -447,18 +447,18 @@ func _load_room(r: Vector2):
 		_add_enemy(Vector2(115, 48), b % 3, 2 + b / 2, 0)
 		_add_enemy(Vector2(235, 132), (b + 1) % 3, 2 + b / 2, 0)
 func _setup_virtual_controls():
-	btn_rects["UP"] = Rect2(32, 112, 22, 22)
-	btn_rects["DOWN"] = Rect2(32, 152, 22, 22)
-	btn_rects["LEFT"] = Rect2(10, 132, 22, 22)
-	btn_rects["RIGHT"] = Rect2(54, 132, 22, 22)
+	btn_rects["UP"] = Rect2(31, 113, 20, 20)
+	btn_rects["DOWN"] = Rect2(31, 153, 20, 20)
+	btn_rects["LEFT"] = Rect2(11, 133, 20, 20)
+	btn_rects["RIGHT"] = Rect2(51, 133, 20, 20)
 	btn_rects["ATK"] = Rect2(276, 134, 30, 30)
 	btn_rects["BOW"] = Rect2(238, 140, 26, 26)
 	btn_rects["PAUSE"] = Rect2(298, 22, 16, 14)
 
-	menu_rects["MAIN"] = Rect2(95, 86, 130, 22)
-	menu_rects["NEW"] = Rect2(95, 114, 130, 20)
-	menu_rects["BGM"] = Rect2(95, 138, 130, 18)
-	menu_rects["QUIT"] = Rect2(95, 160, 130, 16)
+	menu_rects["MAIN"] = Rect2(95, 84, 130, 20)
+	menu_rects["NEW"] = Rect2(95, 108, 130, 20)
+	menu_rects["BGM"] = Rect2(95, 132, 130, 20)
+	menu_rects["QUIT"] = Rect2(95, 156, 130, 20)
 
 func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -528,7 +528,12 @@ func _on_enemy_killed(e: Dictionary):
 	if e["tier"] == 1:
 		defeated_minibosses[rkey] = true
 		seals += 1
-		_show_msg("SEGEL TERKUMPUL (%d/3)!" % seals)
+		if seals >= 3 and seal_gate_rect.size.x > 0:
+			walls.erase(seal_gate_rect)
+			seal_gate_rect = Rect2()
+			_show_msg("3 SEGEL LENGKAP! Gerbang Sihir Terbuka!")
+		else:
+			_show_msg("SEGEL TERKUMPUL (%d/3)!" % seals)
 		_save_game()
 	elif e["tier"] == 2:
 		boss_defeated = true
@@ -537,10 +542,10 @@ func _on_enemy_killed(e: Dictionary):
 		_save_game()
 
 func _trigger_attack():
-	attack_timer = 0.18
+	attack_timer = 0.2
 	var hit_any := false
 	var killed_any := false
-	var sword_box = Rect2(player_pos + player_dir * 13.0 - Vector2(8, 8), Vector2(16, 16))
+	var sword_box = Rect2(player_pos + player_dir * 13.0 - Vector2(9, 9), Vector2(18, 18))
 
 	if chest_rect.size.x > 0 and not opened_chests.has(chest_id) and sword_box.intersects(chest_rect):
 		opened_chests[chest_id] = true
@@ -581,7 +586,6 @@ func _trigger_attack():
 	if killed_any: _play_sfx(snd_kill)
 	elif hit_any: _play_sfx(snd_hit)
 	else: _play_sfx(snd_slash)
-
 func _move_enemy_smart(e: Dictionary, target: Vector2, spd: float, delta: float):
 	var to_p = (target - e["pos"]).normalized()
 	if e["avoid_t"] > 0.0:
@@ -643,14 +647,20 @@ func _process(delta):
 		var next_pos = player_pos + move * player_speed * delta
 		if not _collides_wall(next_pos): player_pos = next_pos
 
+	if seals >= 3 and seal_gate_rect.size.x > 0:
+		walls.erase(seal_gate_rect)
+		seal_gate_rect = Rect2()
+
+	if door_rect.size.x > 0 and not door_unlocked and _collides_wall(player_pos):
+		player_pos.x = 284
+
 	if npc_pos.x > 0 and player_pos.distance_to(npc_pos) < 18.0 and msg_timer <= 0.5:
 		_show_msg(npc_msg)
 		if room == Vector2(1, 3) and has_bow and arrows_count < 15:
 			arrows_count = 15
 			_save_game()
-
 	if room == Vector2(1, 2) and not door_unlocked:
-		if player_pos.distance_to(Vector2(296, 88)) < 22.0:
+		if player_pos.distance_to(Vector2(292, 88)) < 22.0:
 			if has_key and seals >= 3:
 				door_unlocked = true
 				_play_sfx(snd_kill)
@@ -662,7 +672,7 @@ func _process(delta):
 
 	if seal_gate_rect.size.x > 0 and msg_timer <= 0.5:
 		if player_pos.distance_to(seal_gate_rect.position + seal_gate_rect.size * 0.5) < 26.0:
-			_show_msg("Penghalang Sihir! Kumpulkan 3 Segel (%d/3)!" % seals)
+			_show_msg("Penghalang Sihir! Butuh 3 Segel (%d/3)!" % seals)
 
 	if heart_drop.x > 0 and player_pos.distance_to(heart_drop) < 14.0:
 		player_hp = min(max_hp, player_hp + 2)
@@ -760,7 +770,6 @@ func _process(delta):
 		_load_room(Vector2(0, 0))
 		_save_game()
 	update()
-
 func _collides_wall(pos: Vector2) -> bool:
 	var p_rect = Rect2(pos - Vector2(5, 5), Vector2(10, 10))
 	for w in walls:
@@ -772,11 +781,29 @@ func _draw_text_sm(pos: Vector2, txt: String, col: Color, scale_f := 0.55):
 	draw_string(ui_font, Vector2.ZERO, txt, col)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+func _draw_text_center(cx: float, y: float, txt: String, col: Color, scale_f := 0.55):
+	var w = ui_font.get_string_size(txt).x * scale_f
+	_draw_text_sm(Vector2(cx - w * 0.5, y), txt, col, scale_f)
+
 func _draw_btn(r: Rect2, label: String, col: Color):
+	draw_rect(Rect2(r.position + Vector2(1, 1), r.size), Color(0, 0, 0, 0.65))
 	draw_rect(r, col)
-	draw_rect(r, Color(1, 1, 1, 0.6), false)
-	var tw = label.length() * 3.3
-	_draw_text_sm(Vector2(r.position.x + (r.size.x - tw) * 0.5, r.position.y + r.size.y * 0.68), label, Color.white, 0.55)
+	draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Color(1, 1, 1, 0.3))
+	draw_rect(r, Color(0.95, 0.9, 0.75, 0.8), false)
+	var h = ui_font.get_height() * 0.55
+	_draw_text_center(r.position.x + r.size.x * 0.5, r.position.y + (r.size.y + h) * 0.5 - 2.0, label, Color.white, 0.55)
+
+func _draw_sword_slash():
+	var base = player_pos + player_dir * 6.0
+	var tip = player_pos + player_dir * 18.0
+	var perp = Vector2(-player_dir.y, player_dir.x)
+	draw_line(base - perp * 3.0, base + perp * 3.0, Color(0.95, 0.78, 0.2), 2.0)
+	draw_line(base, tip, Color(0.75, 0.82, 0.92), 2.5)
+	draw_line(base, tip, Color.white, 1.0)
+	draw_line(tip - player_dir * 4.0 - perp * 9.0, tip + player_dir * 2.0, Color(0.35, 0.85, 1.0, 0.85), 2.5)
+	draw_line(tip + player_dir * 2.0, tip - player_dir * 4.0 + perp * 9.0, Color(0.35, 0.85, 1.0, 0.85), 2.5)
+	draw_line(tip - player_dir * 3.0 - perp * 7.0, tip + player_dir * 1.0, Color(1, 1, 1, 0.95), 1.2)
+	draw_line(tip + player_dir * 1.0, tip - player_dir * 3.0 + perp * 7.0, Color(1, 1, 1, 0.95), 1.2)
 
 func _draw():
 	if game_state == "ENDING":
@@ -788,15 +815,15 @@ func _draw():
 		var lift = min(22.0, ending_timer * 6.0)
 		draw_texture_rect(tex_player_idle, Rect2(148, 76, 24, 24), false)
 		draw_texture_rect(tex_gem, Rect2(150, 56 - lift, 20, 20), false)
-		_draw_text_sm(Vector2(98, 26), "PERMATA KAZE BERHASIL DIRAIH!", Color(1.0, 0.88, 0.3), 0.62)
+		_draw_text_center(160.0, 26.0, "PERMATA KAZE BERHASIL DIRAIH!", Color(1.0, 0.88, 0.3), 0.62)
 		if ending_timer > 1.8:
-			_draw_text_sm(Vector2(68, 114), "Kegelapan di Kastil Kaze telah sirna selamanya.", Color(0.88, 0.95, 1.0), 0.54)
+			_draw_text_center(160.0, 114.0, "Kegelapan di Kastil Kaze telah sirna selamanya.", Color(0.88, 0.95, 1.0), 0.54)
 		if ending_timer > 3.6:
-			_draw_text_sm(Vector2(74, 128), "Kedamaian kembali menyinari seluruh negeri.", Color(0.88, 0.95, 1.0), 0.54)
+			_draw_text_center(160.0, 128.0, "Kedamaian kembali menyinari seluruh negeri.", Color(0.88, 0.95, 1.0), 0.54)
 		if ending_timer > 5.5:
-			_draw_text_sm(Vector2(104, 148), "KAZE QUEST - CREATED BY JAMALEKO", Color(0.5, 0.9, 0.7), 0.5)
+			_draw_text_center(160.0, 148.0, "KAZE QUEST - CREATED BY JAMALEKO", Color(0.5, 0.9, 0.7), 0.5)
 		if ending_timer > 7.0:
-			_draw_text_sm(Vector2(106, 166), "(Ketuk layar untuk ke Title Screen)", Color(0.7, 0.7, 0.8), 0.48)
+			_draw_text_center(160.0, 166.0, "(Ketuk layar untuk ke Title Screen)", Color(0.7, 0.7, 0.8), 0.48)
 		return
 
 	var b := _biome_idx()
@@ -814,9 +841,9 @@ func _draw():
 			wy += 16
 
 	if game_state == "TITLE":
-		draw_rect(Rect2(0, 0, 320, 180), Color(0.06, 0.05, 0.1, 0.8))
-		_draw_text_sm(Vector2(114, 42), "KAZE QUEST", Color(1.0, 0.85, 0.25), 0.9)
-		_draw_text_sm(Vector2(106, 58), "16-Bit Action Adventure", Color(0.75, 0.9, 1.0), 0.55)
+		draw_rect(Rect2(0, 0, 320, 180), Color(0.06, 0.05, 0.1, 0.82))
+		_draw_text_center(160.0, 42.0, "KAZE QUEST", Color(1.0, 0.85, 0.25), 0.95)
+		_draw_text_center(160.0, 58.0, "16-Bit Action Adventure", Color(0.75, 0.9, 1.0), 0.55)
 		_draw_btn(menu_rects["MAIN"], "LANJUTKAN" if has_save else "MULAI MAIN", Color(0.2, 0.65, 0.35))
 		_draw_btn(menu_rects["NEW"], "MULAI BARU", Color(0.25, 0.45, 0.75))
 		_draw_btn(menu_rects["BGM"], "BGM: ON" if bgm_enabled else "BGM: OFF", Color(0.55, 0.4, 0.2))
@@ -824,9 +851,10 @@ func _draw():
 		return
 
 	if door_rect.size.x > 0 and not door_unlocked:
-		for dy in range(64, 112, 16): draw_texture(tex_door, Vector2(304, dy))
+		for dy in range(64, 112, 16): draw_texture(tex_door, Vector2(296, dy))
 	if seal_gate_rect.size.x > 0:
 		draw_rect(seal_gate_rect, Color(0.45, 0.15, 0.85, 0.75))
+		draw_rect(seal_gate_rect, Color(0.85, 0.65, 1.0, 0.9), false)
 
 	if chest_rect.size.x > 0:
 		draw_texture(tex_chest_open if opened_chests.has(chest_id) else tex_chest_closed, chest_rect.position)
@@ -853,7 +881,7 @@ func _draw():
 		var p_tex = tex_player_walk if (is_moving and int(anim_time * 8) % 2 == 1) else tex_player_idle
 		draw_texture(p_tex, player_pos - Vector2(8, 8))
 	if attack_timer > 0:
-		draw_rect(Rect2(player_pos + player_dir * 12.0 - Vector2(5, 5), Vector2(10, 10)), Color(0.9, 0.95, 1.0, 0.85))
+		_draw_sword_slash()
 
 	for h in range(max_hp):
 		draw_texture(tex_heart_full if h < player_hp else tex_heart_empty, Vector2(6 + h * 9, 5))
@@ -871,24 +899,38 @@ func _draw():
 			var mc = Color(0.95, 0.8, 0.2) if (mx == int(room.x) and my == int(room.y)) else (Color(0.35, 0.75, 0.45) if visited_rooms.has(mk) else Color(0.15, 0.15, 0.22))
 			draw_rect(Rect2(280 + mx * 8, 4 + my * 4, 7, 3), mc)
 
-	draw_rect(btn_rects["PAUSE"], Color(0.15, 0.15, 0.25, 0.75))
-	_draw_text_sm(Vector2(302, 32), "II", Color.white, 0.55)
+	_draw_btn(btn_rects["PAUSE"], "II", Color(0.18, 0.2, 0.32, 0.85))
 
 	if msg_timer > 0:
-		draw_rect(Rect2(34, 19, 252, 14), Color(0.05, 0.05, 0.1, 0.85))
-		_draw_text_sm(Vector2(40, 29), msg_text, Color(1.0, 0.95, 0.75), 0.55)
+		draw_rect(Rect2(34, 19, 252, 14), Color(0.05, 0.05, 0.1, 0.88))
+		draw_rect(Rect2(34, 19, 252, 14), Color(0.95, 0.8, 0.3, 0.6), false)
+		_draw_text_center(160.0, 29.0, msg_text, Color(1.0, 0.95, 0.75), 0.55)
 
+	draw_rect(Rect2(31, 133, 20, 20), Color(0.12, 0.14, 0.22, 0.55))
 	for k in ["UP", "DOWN", "LEFT", "RIGHT"]:
-		draw_rect(btn_rects[k], Color(1, 1, 1, 0.22))
-	draw_circle(btn_rects["ATK"].position + Vector2(15, 15), 14, Color(0.85, 0.65, 0.2, 0.45))
-	_draw_text_sm(Vector2(288, 153), "A", Color.white, 0.62)
+		var r = btn_rects[k]
+		draw_rect(r, Color(0.18, 0.2, 0.32, 0.65))
+		draw_rect(r, Color(0.85, 0.9, 1.0, 0.45), false)
+		var c = r.position + r.size * 0.5
+		if k == "UP": draw_colored_polygon(PoolVector2Array([c + Vector2(0, -4), c + Vector2(-4, 3), c + Vector2(4, 3)]), Color(1, 1, 1, 0.75))
+		elif k == "DOWN": draw_colored_polygon(PoolVector2Array([c + Vector2(0, 4), c + Vector2(-4, -3), c + Vector2(4, -3)]), Color(1, 1, 1, 0.75))
+		elif k == "LEFT": draw_colored_polygon(PoolVector2Array([c + Vector2(-4, 0), c + Vector2(3, -4), c + Vector2(3, 4)]), Color(1, 1, 1, 0.75))
+		elif k == "RIGHT": draw_colored_polygon(PoolVector2Array([c + Vector2(4, 0), c + Vector2(-3, -4), c + Vector2(-3, 4)]), Color(1, 1, 1, 0.75))
+
+	var ac = btn_rects["ATK"].position + Vector2(15, 15)
+	draw_circle(ac, 15, Color(0.15, 0.1, 0.05, 0.65))
+	draw_circle(ac, 13.5, Color(0.88, 0.65, 0.18, 0.75))
+	_draw_text_center(ac.x, ac.y + 3.5, "A", Color.white, 0.62)
+
 	if has_bow:
-		draw_circle(btn_rects["BOW"].position + Vector2(13, 13), 12, Color(0.2, 0.6, 0.85, 0.45))
-		_draw_text_sm(Vector2(248, 156), "B", Color.white, 0.62)
+		var bc = btn_rects["BOW"].position + Vector2(13, 13)
+		draw_circle(bc, 13, Color(0.05, 0.12, 0.2, 0.65))
+		draw_circle(bc, 11.5, Color(0.2, 0.62, 0.88, 0.75))
+		_draw_text_center(bc.x, bc.y + 3.5, "B", Color.white, 0.62)
 
 	if game_state == "PAUSE":
-		draw_rect(Rect2(0, 0, 320, 180), Color(0.05, 0.05, 0.1, 0.8))
-		_draw_text_sm(Vector2(126, 56), "GAME DIJEDA", Color(1.0, 0.85, 0.3), 0.75)
+		draw_rect(Rect2(0, 0, 320, 180), Color(0.05, 0.05, 0.1, 0.82))
+		_draw_text_center(160.0, 56.0, "GAME DIJEDA", Color(1.0, 0.85, 0.3), 0.78)
 		_draw_btn(menu_rects["MAIN"], "LANJUT MAIN", Color(0.2, 0.65, 0.35))
 		_draw_btn(menu_rects["NEW"], "ULANG BARU", Color(0.25, 0.45, 0.75))
 		_draw_btn(menu_rects["BGM"], "BGM: ON" if bgm_enabled else "BGM: OFF", Color(0.55, 0.4, 0.2))
