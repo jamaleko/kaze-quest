@@ -31,10 +31,14 @@ var tex_heart_full: ImageTexture
 var tex_heart_empty: ImageTexture
 
 var sfx_player: AudioStreamPlayer
-var snd_slash: AudioStreamSample
-var snd_hit: AudioStreamSample
-var snd_kill: AudioStreamSample
-var snd_hurt: AudioStreamSample
+var sfx_gen: AudioStreamGenerator
+var sfx_playback: AudioStreamGeneratorPlayback
+var sfx_time := 0.0
+var sfx_dur := 0.0
+var sfx_f1 := 0.0
+var sfx_f2 := 0.0
+var sfx_type := 0
+var sfx_phase := 0.0
 
 var touch_dir := Vector2.ZERO
 var btn_rects := {}
@@ -45,48 +49,48 @@ func _ready():
 	_spawn_enemies()
 	_setup_virtual_controls()
 
-func _make_sfx(duration: float, start_freq: float, end_freq: float, wave_type: int) -> AudioStreamSample:
-	var sample_rate := 22050
-	var num_samples := int(duration * sample_rate)
-	var buf := StreamPeerBuffer.new()
-	var phase := 0.0
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42
-
-	for i in range(num_samples):
-		var t := float(i) / float(num_samples)
-		var freq := lerp(start_freq, end_freq, t)
-		phase += freq / float(sample_rate)
-		var val := 0.0
-		if wave_type == 0:
-			val = 1.0 if fmod(phase, 1.0) < 0.5 else -1.0
-		else:
-			var sq := 1.0 if fmod(phase, 1.0) < 0.5 else -1.0
-			val = lerp(rng.randf_range(-1.0, 1.0), sq, 0.35)
-
-		var env := (1.0 - t) * 0.45
-		var sample_int := int(clamp(val * env * 32767.0, -32767.0, 32767.0))
-		buf.put_16(sample_int)
-
-	var stream := AudioStreamSample.new()
-	stream.format = AudioStreamSample.FORMAT_16_BITS
-	stream.mix_rate = sample_rate
-	stream.stereo = false
-	stream.data = buf.data_array
-	return stream
-
 func _generate_retro_sounds():
+	sfx_gen = AudioStreamGenerator.new()
+	sfx_gen.mix_rate = 22050.0
+	sfx_gen.buffer_length = 0.1
 	sfx_player = AudioStreamPlayer.new()
+	sfx_player.stream = sfx_gen
 	add_child(sfx_player)
-	snd_slash = _make_sfx(0.11, 950.0, 220.0, 1)
-	snd_hit = _make_sfx(0.12, 320.0, 110.0, 0)
-	snd_kill = _make_sfx(0.22, 420.0, 65.0, 1)
-	snd_hurt = _make_sfx(0.24, 240.0, 80.0, 0)
+	sfx_player.play()
+	sfx_playback = sfx_player.get_stream_playback()
 
-func _play_sfx(stream: AudioStreamSample):
-	if sfx_player and stream:
-		sfx_player.stream = stream
-		sfx_player.play()
+func _trigger_sfx(dur: float, f1: float, f2: float, wtype: int):
+	sfx_dur = dur
+	sfx_time = dur
+	sfx_f1 = f1
+	sfx_f2 = f2
+	sfx_type = wtype
+	sfx_phase = 0.0
+
+func _fill_audio_buffer():
+	if sfx_playback == null:
+		return
+	var frames := sfx_playback.get_frames_available()
+	if frames <= 0:
+		return
+	var dt := 1.0 / 22050.0
+	for i in range(frames):
+		if sfx_time > 0.0:
+			var prog := 1.0 - (sfx_time / sfx_dur)
+			var freq := lerp(sfx_f1, sfx_f2, prog)
+			sfx_phase += freq * dt
+			var val := 0.0
+			if sfx_type == 0:
+				val = 1.0 if fmod(sfx_phase, 1.0) < 0.5 else -1.0
+			else:
+				var sq := 1.0 if fmod(sfx_phase, 1.0) < 0.5 else -1.0
+				val = lerp(rand_range(-1.0, 1.0), sq, 0.35)
+			var env := (1.0 - prog) * 0.35
+			var sample := val * env
+			sfx_playback.push_frame(Vector2(sample, sample))
+			sfx_time -= dt
+		else:
+			sfx_playback.push_frame(Vector2.ZERO)
 
 func _make_tex(grid: Array, palette: Dictionary) -> ImageTexture:
 	var h = grid.size()
@@ -323,17 +327,18 @@ func _trigger_attack():
 				enemies.remove(i)
 
 	if killed_any:
-		_play_sfx(snd_kill)
+		_trigger_sfx(0.22, 420.0, 65.0, 1)
 	elif hit_any:
-		_play_sfx(snd_hit)
+		_trigger_sfx(0.12, 320.0, 110.0, 0)
 	else:
-		_play_sfx(snd_slash)
+		_trigger_sfx(0.11, 950.0, 220.0, 1)
 
 func _get_sword_rect() -> Rect2:
 	var offset = player_dir * 13.0
 	return Rect2(player_pos + offset - Vector2(8, 8), Vector2(16, 16))
 
 func _process(delta):
+	_fill_audio_buffer()
 	anim_time += delta
 	var move = touch_dir
 	if Input.is_action_pressed("ui_up"):
@@ -373,7 +378,7 @@ func _process(delta):
 		if e["pos"].distance_to(player_pos) < 11.0 and invuln_timer <= 0:
 			player_hp -= 1
 			invuln_timer = 1.0
-			_play_sfx(snd_hurt)
+			_trigger_sfx(0.24, 240.0, 80.0, 0)
 			if player_hp <= 0:
 				player_hp = max_hp
 				player_pos = Vector2(160, 90)
