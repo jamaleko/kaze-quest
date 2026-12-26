@@ -48,8 +48,7 @@ func _ready():
 func _make_sfx(duration: float, start_freq: float, end_freq: float, wave_type: int) -> AudioStreamSample:
 	var sample_rate := 22050
 	var num_samples := int(duration * sample_rate)
-	var data := PoolByteArray()
-	data.resize(num_samples * 2)
+	var buf := StreamPeerBuffer.new()
 	var phase := 0.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
@@ -66,15 +65,14 @@ func _make_sfx(duration: float, start_freq: float, end_freq: float, wave_type: i
 			val = lerp(rng.randf_range(-1.0, 1.0), sq, 0.35)
 
 		var env := (1.0 - t) * 0.45
-		var sample_int := int(clamp(val * env * 32767.0, -32768.0, 32767.0))
-		data[i * 2] = sample_int & 0xFF
-		data[i * 2 + 1] = (sample_int >> 8) & 0xFF
+		var sample_int := int(clamp(val * env * 32767.0, -32767.0, 32767.0))
+		buf.put_16(sample_int)
 
 	var stream := AudioStreamSample.new()
 	stream.format = AudioStreamSample.FORMAT_16_BITS
 	stream.mix_rate = sample_rate
 	stream.stereo = false
-	stream.data = data
+	stream.data = buf.data_array
 	return stream
 
 func _generate_retro_sounds():
