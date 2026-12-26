@@ -1,0 +1,20 @@
+; Engine configuration file.
+config_version=4
+
+[application]
+config/name="Kaze Quest"
+run/main_scene="res://Main.tscn"
+
+[display]
+window/size/width=320
+window/size/height=180
+window/size/test_width=960
+window/size/test_height=540
+window/stretch/mode="2d"
+window/stretch/aspect="keep"
+
+[rendering]
+quality/driver/driver_name="GLES2"
+vram_compression/import_etc=true
+vram_compression/import_etc2=false
+environment/default_clear_color=Color( 0.18, 0.45, 0.22, 1 )
