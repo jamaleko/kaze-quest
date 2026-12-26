@@ -1,8 +1,6 @@
 name: Build Godot Android APK
 
 on:
-  #push:
-  #  branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -46,10 +44,11 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Generate Retro WAV Sounds & BGM
+      - name: Generate Retro WAV Sounds, BGM & Game Icon
         run: |
           python3 - << 'EOF'
-          import wave, struct, math, random
+          import wave, struct, random, zlib
+
           def make_wav(filename, dur, f1, f2, noise_mix):
               rate = 44100
               n = int(dur * rate)
@@ -84,23 +83,41 @@ jobs:
                   for freq in notes:
                       n = int(step_dur * rate)
                       for i in range(n):
-                          if freq <= 0:
-                              val = 0.0
-                          else:
-                              t = i / float(n)
-                              phase = (i * freq) / rate
-                              sq = 1.0 if (phase % 1.0) < 0.35 else -1.0
-                              env = max(0.0, 1.0 - t * 0.6) * 0.16
-                              val = sq * env
+                          val = 0.0 if freq <= 0 else (1.0 if ((i * freq / rate) % 1.0) < 0.35 else -1.0) * max(0.0, 1.0 - (i / float(n)) * 0.6) * 0.16
                           frames += struct.pack('<h', int(val * 32767))
                   wf.writeframes(frames)
+
+          def make_icon(filename):
+              w, h = 512, 512
+              raw = bytearray()
+              for y in range(h):
+                  raw.append(0)
+                  gy = y // 32
+                  for x in range(w):
+                      gx = x // 32
+                      dx, dy = abs(gx - 7.5), abs(gy - 7.5)
+                      if dx + dy < 2.2: col = (255, 255, 255, 255)
+                      elif dx + dy < 4.5: col = (56, 217, 255, 255)
+                      elif dx + dy < 6.0: col = (245, 197, 66, 255)
+                      elif gx in (0, 15) or gy in (0, 15): col = (20, 19, 28, 255)
+                      else: col = (38, 36, 58, 255)
+                      raw.extend(col)
+              def chunk(t, d):
+                  return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+              with open(filename, "wb") as f:
+                  f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
 
           make_wav('slash.wav', 0.11, 950.0, 220.0, 0.65)
           make_wav('hit.wav',   0.12, 320.0, 110.0, 0.15)
           make_wav('kill.wav',  0.22, 420.0, 65.0,  0.50)
           make_wav('hurt.wav',  0.24, 240.0, 80.0,  0.10)
           make_bgm('bgm.wav')
+          make_icon('icon.png')
           EOF
+          grep -q 'config/icon=' project.godot || sed -i '/\[application\]/a config/icon="res://icon.png"' project.godot
+          if [ -f export_presets.cfg ]; then
+            sed -i 's|launcher_icons/main_192x192=""|launcher_icons/main_192x192="res://icon.png"|g' export_presets.cfg
+          fi
 
       - name: Export APK
         run: |
