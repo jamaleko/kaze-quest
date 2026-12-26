@@ -30,13 +30,65 @@ var tex_slime: ImageTexture
 var tex_heart_full: ImageTexture
 var tex_heart_empty: ImageTexture
 
+var sfx_player: AudioStreamPlayer
+var snd_slash: AudioStreamSample
+var snd_hit: AudioStreamSample
+var snd_kill: AudioStreamSample
+var snd_hurt: AudioStreamSample
+
 var touch_dir := Vector2.ZERO
 var btn_rects := {}
 
 func _ready():
 	_generate_pixel_textures()
+	_generate_retro_sounds()
 	_spawn_enemies()
 	_setup_virtual_controls()
+
+func _make_sfx(duration: float, start_freq: float, end_freq: float, wave_type: int) -> AudioStreamSample:
+	var sample_rate := 22050
+	var num_samples := int(duration * sample_rate)
+	var data := PoolByteArray()
+	data.resize(num_samples * 2)
+	var phase := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+
+	for i in range(num_samples):
+		var t := float(i) / float(num_samples)
+		var freq := lerp(start_freq, end_freq, t)
+		phase += freq / float(sample_rate)
+		var val := 0.0
+		if wave_type == 0:
+			val = 1.0 if fmod(phase, 1.0) < 0.5 else -1.0
+		else:
+			var sq := 1.0 if fmod(phase, 1.0) < 0.5 else -1.0
+			val = lerp(rng.randf_range(-1.0, 1.0), sq, 0.35)
+
+		var env := (1.0 - t) * 0.45
+		var sample_int := int(clamp(val * env * 32767.0, -32768.0, 32767.0))
+		data[i * 2] = sample_int & 0xFF
+		data[i * 2 + 1] = (sample_int >> 8) & 0xFF
+
+	var stream := AudioStreamSample.new()
+	stream.format = AudioStreamSample.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.data = data
+	return stream
+
+func _generate_retro_sounds():
+	sfx_player = AudioStreamPlayer.new()
+	add_child(sfx_player)
+	snd_slash = _make_sfx(0.11, 950.0, 220.0, 1)
+	snd_hit = _make_sfx(0.12, 320.0, 110.0, 0)
+	snd_kill = _make_sfx(0.22, 420.0, 65.0, 1)
+	snd_hurt = _make_sfx(0.24, 240.0, 80.0, 0)
+
+func _play_sfx(stream: AudioStreamSample):
+	if sfx_player and stream:
+		sfx_player.stream = stream
+		sfx_player.play()
 
 func _make_tex(grid: Array, palette: Dictionary) -> ImageTexture:
 	var h = grid.size()
@@ -110,7 +162,6 @@ func _generate_pixel_textures():
 		"OOOOOOOOOOOOOOOO"
 	]
 	tex_wall = _make_tex(grid_wall, pal_wall)
-
 	var pal_hero = {
 		"O": Color("1f1824"),
 		"R": Color("e04868"),
@@ -256,16 +307,29 @@ func _update_touch(event):
 
 func _trigger_attack():
 	attack_timer = attack_duration
+	var hit_any := false
+	var killed_any := false
 	var sword_box = _get_sword_rect()
 	for i in range(enemies.size() - 1, -1, -1):
 		var e = enemies[i]
 		var e_rect = Rect2(e["pos"] - Vector2(7, 7), Vector2(14, 14))
 		if sword_box.intersects(e_rect):
+			hit_any = true
 			e["hp"] -= 1
 			e["hit_timer"] = 0.2
-			e["pos"] += player_dir * 16.0
+			var knock_pos = e["pos"] + player_dir * 16.0
+			if not _collides_wall(knock_pos):
+				e["pos"] = knock_pos
 			if e["hp"] <= 0:
+				killed_any = true
 				enemies.remove(i)
+
+	if killed_any:
+		_play_sfx(snd_kill)
+	elif hit_any:
+		_play_sfx(snd_hit)
+	else:
+		_play_sfx(snd_slash)
 
 func _get_sword_rect() -> Rect2:
 	var offset = player_dir * 13.0
@@ -311,6 +375,7 @@ func _process(delta):
 		if e["pos"].distance_to(player_pos) < 11.0 and invuln_timer <= 0:
 			player_hp -= 1
 			invuln_timer = 1.0
+			_play_sfx(snd_hurt)
 			if player_hp <= 0:
 				player_hp = max_hp
 				player_pos = Vector2(160, 90)
