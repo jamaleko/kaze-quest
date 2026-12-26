@@ -405,11 +405,11 @@ func _draw():
 	for e in enemies:
 		var bounce = abs(sin(e["phase"])) * 2.5
 		draw_rect(Rect2(e["pos"] + Vector2(-5, 4), Vector2(10, 3)), Color(0, 0, 0, 0.35))
-		var mod = Color(3, 3, 3) if e["hit_timer"] > 0 else Color(1, 1, 1)
+		var mod = Color(1.0, 0.35, 0.35, 1.0) if e["hit_timer"] > 0 else Color(1, 1, 1, 1)
 		draw_texture(tex_slime, e["pos"] - Vector2(8, 8 + bounce), mod)
 
 	draw_rect(Rect2(player_pos + Vector2(-5, 5), Vector2(10, 3)), Color(0, 0, 0, 0.35))
-	var p_mod = Color(1, 1, 1, 0.45) if invuln_timer > 0 else Color(1, 1, 1)
+	var p_mod = Color(1, 1, 1, 0.45) if invuln_timer > 0 else Color(1, 1, 1, 1)
 	var cur_tex = tex_player_idle
 	if is_moving and int(anim_time * 10) % 2 == 1:
 		cur_tex = tex_player_walk
@@ -430,7 +430,6 @@ func _draw():
 		var r: Rect2 = btn_rects[key]
 		if key == "ATK":
 			draw_circle(r.get_center(), 15.0, Color(0.95, 0.72, 0.18, 0.45))
-			draw_arc(r.get_center(), 15.0, 0, TAU, 24, Color(1, 0.9, 0.5, 0.7), 1.5)
 		else:
 			draw_rect(r, Color(1, 1, 1, 0.25))
 			draw_rect(r, Color(1, 1, 1, 0.5), false, 1.0)
