@@ -1,8 +1,14 @@
 extends Node2D
 
+const SAVE_PATH := "user://kazequest_save.json"
+
+var game_state := "TITLE"
+var has_save := false
+var bgm_enabled := true
+
 var player_pos := Vector2(160, 96)
 var player_dir := Vector2.DOWN
-var player_speed := 68.0
+var player_speed := 70.0
 var player_hp := 5
 var max_hp := 5
 var sword_dmg := 1
@@ -12,22 +18,29 @@ var is_moving := false
 var attack_timer := 0.0
 
 var room := Vector2(0, 0)
+var visited_rooms := {}
+var chest_map := {}
+var miniboss_map := {}
+var boss_room := "3,3"
+
 var has_bow := false
 var arrows_count := 0
 var has_key := false
-var door_unlocked := false
+var seals := 0
+var defeated_minibosses := {}
 var opened_chests := {}
+var door_unlocked := false
 var boss_defeated := false
 var quest_cleared := false
-var msg_text := "Bicara pada Tetua Desa di atas!"
-var msg_timer := 4.5
+
+var msg_text := ""
+var msg_timer := 0.0
 
 var enemies := []
 var projectiles := []
 var walls := []
 var chest_rect := Rect2()
 var chest_id := ""
-var chest_reward := ""
 var door_rect := Rect2()
 var npc_pos := Vector2(-100, -100)
 var npc_msg := ""
@@ -51,6 +64,7 @@ var tex_door: ImageTexture
 var tex_gem: ImageTexture
 
 var sfx_player: AudioStreamPlayer
+var bgm_player: AudioStreamPlayer
 var snd_slash: AudioStream
 var snd_hit: AudioStream
 var snd_kill: AudioStream
@@ -59,27 +73,169 @@ var snd_hurt: AudioStream
 var dpad_touch_id := -1
 var touch_dir := Vector2.ZERO
 var btn_rects := {}
+var menu_rects := {}
 var ui_font: Font
-
 func _ready():
+	randomize()
 	ui_font = Control.new().get_font("font")
+	get_tree().set_auto_accept_quit(false)
 	_generate_pixel_textures()
 	_setup_audio()
 	_setup_virtual_controls()
-	_load_room(Vector2(0, 0))
+	has_save = _load_game()
+	if not has_save:
+		_init_new_game(false)
+
+func _notification(what):
+	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
+		if game_state == "PLAY":
+			game_state = "PAUSE"
+			_save_game()
+		elif game_state == "PAUSE":
+			game_state = "PLAY"
+		elif game_state == "TITLE":
+			get_tree().quit()
+	elif what == MainLoop.NOTIFICATION_WM_QUIT_REQUEST or what == MainLoop.NOTIFICATION_WM_FOCUS_OUT:
+		if game_state == "PLAY" or game_state == "PAUSE":
+			_save_game()
 
 func _setup_audio():
 	sfx_player = AudioStreamPlayer.new()
 	add_child(sfx_player)
+	bgm_player = AudioStreamPlayer.new()
+	add_child(bgm_player)
 	snd_slash = load("res://slash.wav")
 	snd_hit = load("res://hit.wav")
 	snd_kill = load("res://kill.wav")
 	snd_hurt = load("res://hurt.wav")
+	var bgm_stream = load("res://bgm.wav")
+	if bgm_stream:
+		if bgm_stream is AudioStreamSample:
+			bgm_stream.loop_mode = AudioStreamSample.LOOP_FORWARD
+			bgm_stream.loop_end = int(bgm_stream.get_length() * bgm_stream.mix_rate)
+		bgm_player.stream = bgm_stream
+		if bgm_enabled:
+			bgm_player.play()
+
+func _toggle_bgm():
+	bgm_enabled = not bgm_enabled
+	if bgm_enabled:
+		if not bgm_player.playing:
+			bgm_player.play()
+	else:
+		bgm_player.stop()
+	_save_game()
 
 func _play_sfx(stream: AudioStream):
 	if sfx_player and stream:
 		sfx_player.stream = stream
 		sfx_player.play()
+
+func _init_new_game(start_now := true):
+	player_pos = Vector2(160, 96)
+	player_dir = Vector2.DOWN
+	player_hp = 5
+	max_hp = 5
+	sword_dmg = 1
+	has_bow = false
+	arrows_count = 0
+	has_key = false
+	seals = 0
+	defeated_minibosses.clear()
+	opened_chests.clear()
+	visited_rooms.clear()
+	door_unlocked = false
+	boss_defeated = false
+	quest_cleared = false
+
+	var chest_spots := ["1,0", "0,1", "1,1", "2,0", "3,0", "3,1", "0,2", "0,3"]
+	chest_spots.shuffle()
+	chest_map.clear()
+	chest_map[chest_spots[0]] = "bow"
+	chest_map[chest_spots[1]] = "sword"
+	chest_map[chest_spots[2]] = "hp"
+	chest_map[chest_spots[3]] = "key"
+
+	miniboss_map.clear()
+	var forest_rooms := ["2,0", "2,1", "3,0", "3,1"]
+	var desert_rooms := ["0,2", "0,3", "1,2"]
+	var castle_front := ["2,2", "3,2", "2,3"]
+	forest_rooms.shuffle()
+	desert_rooms.shuffle()
+	castle_front.shuffle()
+	miniboss_map[forest_rooms[0]] = 1
+	miniboss_map[desert_rooms[0]] = 2
+	miniboss_map[castle_front[0]] = 3
+
+	var boss_candidates := []
+	for r in ["3,3", "3,2", "2,3"]:
+		if not miniboss_map.has(r):
+			boss_candidates.append(r)
+	boss_candidates.shuffle()
+	boss_room = boss_candidates[0]
+
+	_load_room(Vector2(0, 0))
+	_show_msg("Tetua: Kumpulkan 3 Segel & Kunci!")
+	if start_now:
+		game_state = "PLAY"
+		_save_game()
+func _save_game():
+	var data := {
+		"bgm_enabled": bgm_enabled,
+		"px": player_pos.x, "py": player_pos.y,
+		"rx": room.x, "ry": room.y,
+		"hp": player_hp, "max_hp": max_hp, "dmg": sword_dmg,
+		"has_bow": has_bow, "arrows": arrows_count, "has_key": has_key,
+		"seals": seals, "door": door_unlocked,
+		"boss_def": boss_defeated, "cleared": quest_cleared,
+		"boss_room": boss_room,
+		"chest_map": chest_map,
+		"miniboss_map": miniboss_map,
+		"opened_chests": opened_chests,
+		"defeated_mb": defeated_minibosses,
+		"visited": visited_rooms
+	}
+	var f := File.new()
+	if f.open(SAVE_PATH, File.WRITE) == OK:
+		f.store_string(to_json(data))
+		f.close()
+		has_save = true
+
+func _load_game() -> bool:
+	var f := File.new()
+	if not f.file_exists(SAVE_PATH):
+		return false
+	if f.open(SAVE_PATH, File.READ) != OK:
+		return false
+	var res = parse_json(f.get_as_text())
+	f.close()
+	if typeof(res) != TYPE_DICTIONARY:
+		return false
+
+	bgm_enabled = res.get("bgm_enabled", true)
+	if bgm_player:
+		if bgm_enabled and not bgm_player.playing: bgm_player.play()
+		elif not bgm_enabled: bgm_player.stop()
+
+	player_pos = Vector2(res.get("px", 160), res.get("py", 96))
+	player_hp = int(res.get("hp", 5))
+	max_hp = int(res.get("max_hp", 5))
+	sword_dmg = int(res.get("dmg", 1))
+	has_bow = res.get("has_bow", false)
+	arrows_count = int(res.get("arrows", 0))
+	has_key = res.get("has_key", false)
+	seals = int(res.get("seals", 0))
+	door_unlocked = res.get("door", false)
+	boss_defeated = res.get("boss_def", false)
+	quest_cleared = res.get("cleared", false)
+	boss_room = res.get("boss_room", "3,3")
+	chest_map = res.get("chest_map", {})
+	miniboss_map = res.get("miniboss_map", {})
+	opened_chests = res.get("opened_chests", {})
+	defeated_minibosses = res.get("defeated_mb", {})
+	visited_rooms = res.get("visited", {})
+	_load_room(Vector2(res.get("rx", 0), res.get("ry", 0)))
+	return true
 
 func _make_tex(grid: Array, palette: Dictionary) -> ImageTexture:
 	var h = grid.size()
@@ -210,11 +366,13 @@ func _show_msg(txt: String):
 	msg_text = txt
 	msg_timer = 3.8
 
-func _add_enemy(pos: Vector2, etype: int, hp: int, is_boss := false):
-	enemies.append({"pos": pos, "type": etype, "hp": hp, "hit": 0.0, "phase": rand_range(0, 6.0), "boss": is_boss, "shoot_cd": 2.0})
+func _add_enemy(pos: Vector2, etype: int, hp: int, tier := 0):
+	enemies.append({"pos": pos, "type": etype, "hp": hp, "hit": 0.0, "phase": rand_range(0, 6.0), "tier": tier, "shoot_cd": 2.0})
 
 func _load_room(r: Vector2):
 	room = r
+	var rkey := "%d,%d" % [int(room.x), int(room.y)]
+	visited_rooms[rkey] = true
 	walls.clear()
 	enemies.clear()
 	projectiles.clear()
@@ -252,100 +410,39 @@ func _load_room(r: Vector2):
 		walls.append(Rect2(304, 0, 16, 64))
 		walls.append(Rect2(304, 112, 16, 68))
 
-	var key := "%d,%d" % [int(room.x), int(room.y)]
-	match key:
-		"0,0":
-			npc_pos = Vector2(160, 46)
-			npc_msg = "Tetua: Ambil Busur di (1,1) & Kunci di Gurun!"
-			walls.append(Rect2(64, 48, 32, 32))
-		"1,0":
-			_show_msg("Padang Rumput Timur")
-			walls.append(Rect2(144, 64, 32, 32))
-			_add_enemy(Vector2(90, 50), 0, 2)
-			_add_enemy(Vector2(240, 120), 0, 2)
-		"0,1":
-			_show_msg("Reruntuhan Padang Rumput")
-			walls.append(Rect2(80, 96, 48, 16))
-			_add_enemy(Vector2(210, 60), 0, 2)
-			_add_enemy(Vector2(230, 130), 0, 2)
-		"1,1":
-			_show_msg("Kuil Busur Kuno")
-			chest_id = "bow"
-			chest_reward = "Dapat BUSUR PANAH (Tombol B)!"
-			chest_rect = Rect2(152, 80, 16, 16)
-			_add_enemy(Vector2(80, 50), 0, 2)
-			_add_enemy(Vector2(240, 130), 0, 2)
-		"2,0":
-			_show_msg("Perbatasan Hutan Gelap")
-			walls.append(Rect2(112, 48, 16, 64))
-			_add_enemy(Vector2(180, 50), 1, 2)
-			_add_enemy(Vector2(220, 130), 1, 2)
-		"3,0":
-			_show_msg("Sarang Kelelawar")
-			chest_id = "sword"
-			chest_reward = "PEDANG BAJA! Damage naik 2x!"
-			chest_rect = Rect2(248, 44, 16, 16)
-			_add_enemy(Vector2(140, 60), 1, 2)
-			_add_enemy(Vector2(190, 120), 1, 2)
-			_add_enemy(Vector2(250, 110), 1, 2)
-		"2,1":
-			_show_msg("Rawa Hutan Selatan")
-			walls.append(Rect2(80, 64, 32, 32))
-			walls.append(Rect2(208, 64, 32, 32))
-			_add_enemy(Vector2(160, 50), 0, 3)
-			_add_enemy(Vector2(160, 130), 1, 2)
-		"3,1":
-			_show_msg("Pohon Keramat Hutan")
-			chest_id = "hp"
-			chest_reward = "HEART CONTAINER! Max Nyawa +1!"
-			chest_rect = Rect2(240, 82, 16, 16)
-			_add_enemy(Vector2(150, 55), 1, 2)
-			_add_enemy(Vector2(180, 135), 1, 2)
-		"0,2":
-			_show_msg("Gurun Pasir Panas")
-			walls.append(Rect2(96, 64, 32, 32))
-			_add_enemy(Vector2(200, 60), 2, 3)
-			_add_enemy(Vector2(220, 130), 2, 3)
-		"1,2":
-			_show_msg("Gerbang Kastil di Timur")
-			if not door_unlocked:
-				door_rect = Rect2(304, 64, 16, 48)
-				walls.append(door_rect)
-			_add_enemy(Vector2(160, 50), 2, 3)
-			_add_enemy(Vector2(180, 130), 0, 3)
-		"0,3":
-			_show_msg("Oase Tersembunyi")
-			chest_id = "key"
-			chest_reward = "Dapat KUNCI KASTIL EMAS!"
-			chest_rect = Rect2(64, 120, 16, 16)
-			_add_enemy(Vector2(160, 70), 2, 3)
-			_add_enemy(Vector2(220, 110), 2, 3)
-		"1,3":
-			npc_pos = Vector2(160, 126)
-			npc_msg = "Pengembara: +15 Panah! Kalahkan Raja di (3,3)!"
-			heart_drop = Vector2(230, 126)
-			_add_enemy(Vector2(120, 55), 2, 3)
-		"2,2":
-			_show_msg("Aula Kastil Kegelapan")
-			walls.append(Rect2(112, 48, 16, 80))
-			_add_enemy(Vector2(190, 55), 2, 3)
-			_add_enemy(Vector2(210, 130), 1, 3)
-		"3,2":
-			_show_msg("Menara Penjaga Kastil")
-			heart_drop = Vector2(256, 48)
-			_add_enemy(Vector2(140, 60), 2, 4)
-			_add_enemy(Vector2(200, 120), 1, 3)
-		"2,3":
-			_show_msg("Lorong Bawah Kastil")
-			walls.append(Rect2(96, 64, 32, 32))
-			_add_enemy(Vector2(170, 55), 2, 4)
-			_add_enemy(Vector2(220, 125), 2, 4)
-		"3,3":
-			if not boss_defeated:
-				_show_msg("BOSS: RAJA KEGELAPAN!")
-				_add_enemy(Vector2(215, 90), 0, 14, true)
-			elif not quest_cleared:
-				gem_pos = Vector2(215, 90)
+	if rkey == "0,0":
+		npc_pos = Vector2(160, 44)
+		npc_msg = "Tetua: Cari 3 Segel Mini-Boss & Kunci Emas!"
+		walls.append(Rect2(64, 48, 32, 32))
+	elif rkey == "1,3":
+		npc_pos = Vector2(160, 128)
+		npc_msg = "Pengembara: +15 Panah! Hati-hati Bos Kastil!"
+		heart_drop = Vector2(236, 128)
+	else:
+		walls.append(Rect2(80, 56, 16, 32))
+		walls.append(Rect2(224, 96, 16, 32))
+
+	if rkey == "1,2" and not door_unlocked:
+		door_rect = Rect2(304, 64, 16, 48)
+		walls.append(door_rect)
+
+	if chest_map.has(rkey):
+		chest_id = chest_map[rkey]
+		chest_rect = Rect2(152, 82, 16, 16)
+
+	var b := _biome_idx()
+	if rkey == boss_room:
+		if not boss_defeated:
+			_show_msg("BOSS AKHIR: RAJA KEGELAPAN!")
+			_add_enemy(Vector2(215, 90), 0, 15, 2)
+		elif not quest_cleared:
+			gem_pos = Vector2(215, 90)
+	elif miniboss_map.has(rkey) and not defeated_minibosses.has(rkey):
+		_show_msg("PENJAGA SEGEL MUNCUL!")
+		_add_enemy(Vector2(210, 90), b, 7, 1)
+	elif rkey != "0,0":
+		_add_enemy(Vector2(115, 48), b % 3, 2 + b / 2, 0)
+		_add_enemy(Vector2(235, 132), (b + 1) % 3, 2 + b / 2, 0)
 func _setup_virtual_controls():
 	btn_rects["UP"] = Rect2(32, 112, 22, 22)
 	btn_rects["DOWN"] = Rect2(32, 152, 22, 22)
@@ -353,24 +450,60 @@ func _setup_virtual_controls():
 	btn_rects["RIGHT"] = Rect2(54, 132, 22, 22)
 	btn_rects["ATK"] = Rect2(276, 134, 30, 30)
 	btn_rects["BOW"] = Rect2(238, 140, 26, 26)
+	btn_rects["PAUSE"] = Rect2(298, 22, 16, 14)
+
+	menu_rects["MAIN"] = Rect2(95, 86, 130, 22)
+	menu_rects["NEW"] = Rect2(95, 114, 130, 20)
+	menu_rects["BGM"] = Rect2(95, 138, 130, 18)
+	menu_rects["QUIT"] = Rect2(95, 160, 130, 16)
 
 func _input(event):
-	if event is InputEventScreenTouch:
+	if event is InputEventScreenTouch and event.pressed:
 		var p = event.position
-		if event.pressed:
-			if btn_rects["ATK"].has_point(p) and attack_timer <= 0:
-				_trigger_attack()
-			elif btn_rects["BOW"].has_point(p) and has_bow:
-				_shoot_arrow()
-			elif _get_dpad_dir(p) != Vector2.ZERO:
-				dpad_touch_id = event.index
-				touch_dir = _get_dpad_dir(p)
-		else:
-			if event.index == dpad_touch_id:
-				dpad_touch_id = -1
-				touch_dir = Vector2.ZERO
-	elif event is InputEventScreenDrag:
+		if game_state == "TITLE":
+			if menu_rects["MAIN"].has_point(p):
+				if has_save:
+					_load_game()
+					game_state = "PLAY"
+				else:
+					_init_new_game(true)
+			elif menu_rects["NEW"].has_point(p):
+				_init_new_game(true)
+			elif menu_rects["BGM"].has_point(p):
+				_toggle_bgm()
+			elif menu_rects["QUIT"].has_point(p):
+				get_tree().quit()
+			return
+
+		if game_state == "PAUSE":
+			if menu_rects["MAIN"].has_point(p):
+				game_state = "PLAY"
+			elif menu_rects["NEW"].has_point(p):
+				_init_new_game(true)
+			elif menu_rects["BGM"].has_point(p):
+				_toggle_bgm()
+			elif menu_rects["QUIT"].has_point(p):
+				_save_game()
+				get_tree().quit()
+			return
+
+		if btn_rects["PAUSE"].has_point(p):
+			game_state = "PAUSE"
+			_save_game()
+			return
+		if btn_rects["ATK"].has_point(p) and attack_timer <= 0:
+			_trigger_attack()
+		elif btn_rects["BOW"].has_point(p) and has_bow:
+			_shoot_arrow()
+		elif _get_dpad_dir(p) != Vector2.ZERO:
+			dpad_touch_id = event.index
+			touch_dir = _get_dpad_dir(p)
+	elif event is InputEventScreenTouch and not event.pressed:
 		if event.index == dpad_touch_id:
+			dpad_touch_id = -1
+			touch_dir = Vector2.ZERO
+	elif event is InputEventScreenDrag:
+		if game_state == "PLAY" and event.index == dpad_touch_id:
 			touch_dir = _get_dpad_dir(event.position)
 
 func _get_dpad_dir(p: Vector2) -> Vector2:
@@ -382,11 +515,24 @@ func _get_dpad_dir(p: Vector2) -> Vector2:
 
 func _shoot_arrow():
 	if arrows_count <= 0:
-		_show_msg("Anak panah habis! Temui Pengembara (1,3)")
+		_show_msg("Panah habis! Temui Pengembara (1,3)")
 		return
 	arrows_count -= 1
 	_play_sfx(snd_slash)
 	projectiles.append({"pos": player_pos + player_dir * 8.0, "vel": player_dir * 165.0, "from_player": true})
+
+func _on_enemy_killed(e: Dictionary):
+	var rkey := "%d,%d" % [int(room.x), int(room.y)]
+	if e["tier"] == 1:
+		defeated_minibosses[rkey] = true
+		seals += 1
+		_show_msg("SEGEL TERKUMPUL (%d/3)!" % seals)
+		_save_game()
+	elif e["tier"] == 2:
+		boss_defeated = true
+		gem_pos = e["pos"]
+		_show_msg("RAJA KALAH! Ambil Permata Kaze!")
+		_save_game()
 
 func _trigger_attack():
 	attack_timer = 0.18
@@ -397,41 +543,45 @@ func _trigger_attack():
 	if chest_rect.size.x > 0 and not opened_chests.has(chest_id) and sword_box.intersects(chest_rect):
 		opened_chests[chest_id] = true
 		hit_any = true
-		_show_msg(chest_reward)
 		if chest_id == "bow":
 			has_bow = true
 			arrows_count += 15
+			_show_msg("Dapat BUSUR PANAH (Tombol B)!")
 		elif chest_id == "sword":
 			sword_dmg = 2
+			_show_msg("PEDANG BAJA! Damage naik 2x!")
 		elif chest_id == "hp":
 			max_hp += 1
 			player_hp = max_hp
+			_show_msg("HEART CONTAINER! Max Nyawa +1!")
 		elif chest_id == "key":
 			has_key = true
+			_show_msg("Dapat KUNCI KASTIL EMAS!")
+		_save_game()
 
 	for i in range(enemies.size() - 1, -1, -1):
 		var e = enemies[i]
-		var rad := 14.0 if e["boss"] else 7.5
+		var rad := 14.0 if e["tier"] > 0 else 7.5
 		if sword_box.intersects(Rect2(e["pos"] - Vector2(rad, rad), Vector2(rad * 2.0, rad * 2.0))):
 			hit_any = true
 			e["hp"] -= sword_dmg
 			e["hit"] = 0.2
-			var kp = e["pos"] + player_dir * (6.0 if e["boss"] else 15.0)
+			var kp = e["pos"] + player_dir * (6.0 if e["tier"] > 0 else 15.0)
 			if not _collides_wall(kp): e["pos"] = kp
 			if e["hp"] <= 0:
 				killed_any = true
-				if e["boss"]:
-					boss_defeated = true
-					gem_pos = e["pos"]
-					_show_msg("RAJA KALAH! Ambil Permata Kaze!")
+				_on_enemy_killed(e)
 				enemies.remove(i)
 
 	if killed_any: _play_sfx(snd_kill)
 	elif hit_any: _play_sfx(snd_hit)
 	else: _play_sfx(snd_slash)
-
 func _process(delta):
 	anim_time += delta
+	if game_state != "PLAY":
+		update()
+		return
+
 	if msg_timer > 0: msg_timer -= delta
 
 	var move = touch_dir
@@ -452,13 +602,18 @@ func _process(delta):
 		_show_msg(npc_msg)
 		if room == Vector2(1, 3) and has_bow and arrows_count < 15:
 			arrows_count = 15
+			_save_game()
 
-	if room == Vector2(1, 2) and not door_unlocked and has_key:
-		if player_pos.distance_to(Vector2(296, 88)) < 20.0:
-			door_unlocked = true
-			_play_sfx(snd_kill)
-			_show_msg("Gerbang Kastil Terbuka!")
-			_load_room(room)
+	if room == Vector2(1, 2) and not door_unlocked:
+		if player_pos.distance_to(Vector2(296, 88)) < 22.0:
+			if has_key and seals >= 3:
+				door_unlocked = true
+				_play_sfx(snd_kill)
+				_show_msg("Gerbang Kastil Terbuka!")
+				_load_room(room)
+				_save_game()
+			elif msg_timer <= 0.5:
+				_show_msg("Butuh Kunci Emas & 3 Segel (%d/3)!" % seals)
 
 	if heart_drop.x > 0 and player_pos.distance_to(heart_drop) < 14.0:
 		player_hp = min(max_hp, player_hp + 2)
@@ -472,22 +627,31 @@ func _process(delta):
 		player_hp = max_hp
 		_play_sfx(snd_kill)
 		_show_msg("TAMAT! Permata Kaze Berhasil Diraih!")
+		_save_game()
 
+	var moved_room := false
 	if player_pos.x > 316 and room.x < 3:
 		player_pos.x = 12
 		_load_room(room + Vector2(1, 0))
+		moved_room = true
 	elif player_pos.x < 4 and room.x > 0:
 		player_pos.x = 308
 		_load_room(room - Vector2(1, 0))
+		moved_room = true
 	elif player_pos.y > 176 and room.y < 3:
 		player_pos.y = 12
 		_load_room(room + Vector2(0, 1))
+		moved_room = true
 	elif player_pos.y < 4 and room.y > 0:
 		player_pos.y = 168
 		_load_room(room - Vector2(0, 1))
+		moved_room = true
+	if moved_room:
+		_save_game()
 
 	if attack_timer > 0: attack_timer -= delta
 	if invuln_timer > 0: invuln_timer -= delta
+
 	for i in range(projectiles.size() - 1, -1, -1):
 		var pr = projectiles[i]
 		pr["pos"] += pr["vel"] * delta
@@ -498,17 +662,14 @@ func _process(delta):
 			var hit_e := false
 			for j in range(enemies.size() - 1, -1, -1):
 				var e = enemies[j]
-				var rad := 14.0 if e["boss"] else 8.0
+				var rad := 14.0 if e["tier"] > 0 else 8.0
 				if pr["pos"].distance_to(e["pos"]) < rad:
 					e["hp"] -= 1
 					e["hit"] = 0.2
 					hit_e = true
 					if e["hp"] <= 0:
 						_play_sfx(snd_kill)
-						if e["boss"]:
-							boss_defeated = true
-							gem_pos = e["pos"]
-							_show_msg("RAJA KALAH! Ambil Permata Kaze!")
+						_on_enemy_killed(e)
 						enemies.remove(j)
 					else:
 						_play_sfx(snd_hit)
@@ -526,18 +687,18 @@ func _process(delta):
 		if e["hit"] > 0:
 			e["hit"] -= delta
 			continue
-		var spd := 30.0 if e["boss"] else (38.0 if e["type"] == 1 else 24.0)
+		var spd := 30.0 if e["tier"] == 2 else (27.0 if e["tier"] == 1 else (38.0 if e["type"] == 1 else 24.0))
 		var to_p = (player_pos - e["pos"]).normalized()
 		var next_e = e["pos"] + to_p * spd * delta
 		if not _collides_wall(next_e): e["pos"] = next_e
 
-		if e["boss"]:
+		if e["tier"] > 0:
 			e["shoot_cd"] -= delta
 			if e["shoot_cd"] <= 0:
-				e["shoot_cd"] = 2.2
-				projectiles.append({"pos": e["pos"], "vel": to_p * 85.0, "from_player": false})
+				e["shoot_cd"] = 2.0 if e["tier"] == 2 else 2.8
+				projectiles.append({"pos": e["pos"], "vel": to_p * 82.0, "from_player": false})
 
-		var hdist := 17.0 if e["boss"] else 10.5
+		var hdist := 16.0 if e["tier"] > 0 else 10.5
 		if e["pos"].distance_to(player_pos) < hdist and invuln_timer <= 0:
 			player_hp -= 1
 			invuln_timer = 1.0
@@ -546,8 +707,9 @@ func _process(delta):
 	if player_hp <= 0:
 		player_hp = max_hp
 		player_pos = Vector2(160, 96)
-		_show_msg("Kamu tumbang! Bangkit di Desa...")
+		_show_msg("Tumbang! Bangkit di Desa...")
 		_load_room(Vector2(0, 0))
+		_save_game()
 
 	update()
 
@@ -572,6 +734,16 @@ func _draw():
 				wx += 16
 			wy += 16
 
+	if game_state == "TITLE":
+		draw_rect(Rect2(0, 0, 320, 180), Color(0.06, 0.05, 0.1, 0.78))
+		draw_string(ui_font, Vector2(118, 44), "KAZE QUEST", Color(1.0, 0.85, 0.25))
+		draw_string(ui_font, Vector2(86, 60), "16-Bit Action Adventure", Color(0.75, 0.9, 1.0))
+		_draw_btn(menu_rects["MAIN"], "LANJUTKAN" if has_save else "MULAI MAIN", Color(0.2, 0.65, 0.35))
+		_draw_btn(menu_rects["NEW"], "MULAI BARU", Color(0.25, 0.45, 0.75))
+		_draw_btn(menu_rects["BGM"], "BGM: ON" if bgm_enabled else "BGM: OFF", Color(0.55, 0.4, 0.2))
+		_draw_btn(menu_rects["QUIT"], "KELUAR GAME", Color(0.65, 0.2, 0.25))
+		return
+
 	if door_rect.size.x > 0 and not door_unlocked:
 		for dy in range(64, 112, 16): draw_texture(tex_door, Vector2(304, dy))
 
@@ -588,11 +760,12 @@ func _draw():
 	for e in enemies:
 		var bounce = abs(sin(e["phase"])) * 2.5
 		var mod = Color(1.0, 0.35, 0.35, 1.0) if e["hit"] > 0 else Color(1, 1, 1, 1)
-		if e["boss"]:
-			draw_rect(Rect2(e["pos"] + Vector2(-11, 9), Vector2(22, 5)), Color(0, 0, 0, 0.4))
-			draw_texture_rect(tex_slime, Rect2(e["pos"] - Vector2(16, 16 + bounce), Vector2(32, 32)), false, Color(0.7, 0.2, 0.9) if e["hit"] <= 0 else mod)
+		var etex = tex_slime if e["type"] == 0 else (tex_bat if e["type"] == 1 else tex_scorp)
+		if e["tier"] > 0:
+			draw_rect(Rect2(e["pos"] + Vector2(-10, 8), Vector2(20, 4)), Color(0, 0, 0, 0.4))
+			var tint = Color(0.85, 0.3, 1.0) if e["tier"] == 2 else Color(1.0, 0.75, 0.25)
+			draw_texture_rect(etex, Rect2(e["pos"] - Vector2(14, 14 + bounce), Vector2(28, 28)), false, tint if e["hit"] <= 0 else mod)
 		else:
-			var etex = tex_slime if e["type"] == 0 else (tex_bat if e["type"] == 1 else tex_scorp)
 			draw_rect(Rect2(e["pos"] + Vector2(-5, 4), Vector2(10, 3)), Color(0, 0, 0, 0.35))
 			draw_texture(etex, e["pos"] - Vector2(8, 8 + bounce), mod)
 
@@ -618,21 +791,27 @@ func _draw():
 	for i in range(max_hp):
 		draw_texture(tex_heart_full if i < player_hp else tex_heart_empty, Vector2(18 + i * 9, 4))
 
-	if has_bow:
-		draw_string(ui_font, Vector2(92, 12), "B:%d" % arrows_count, Color(1, 0.9, 0.4))
+	if has_bow: draw_string(ui_font, Vector2(86, 12), "B:%d" % arrows_count, Color(1, 0.9, 0.4))
+	draw_string(ui_font, Vector2(126, 12), "Segel:%d/3" % seals, Color(0.4, 0.95, 1.0))
 	if has_key: draw_texture(tex_key, Vector2(246, 1))
 	if quest_cleared: draw_texture(tex_gem, Vector2(228, 1))
 
 	for mx in range(4):
 		for my in range(4):
-			var m_col = Color(1.0, 0.9, 0.2) if room == Vector2(mx, my) else Color(0.15, 0.15, 0.2, 0.75)
+			var mk := "%d,%d" % [mx, my]
+			var m_col := Color(0.08, 0.08, 0.12, 0.85)
+			if room == Vector2(mx, my): m_col = Color(1.0, 0.9, 0.2)
+			elif visited_rooms.has(mk): m_col = Color(0.45, 0.75, 0.55)
 			draw_rect(Rect2(272 + mx * 7, 3 + my * 4, 5, 3), m_col)
+
+	_draw_btn(btn_rects["PAUSE"], "II", Color(0.2, 0.2, 0.3, 0.7))
 
 	if msg_timer > 0 or quest_cleared:
 		draw_rect(Rect2(44, 18, 232, 14), Color(0.1, 0.08, 0.14, 0.82))
 		draw_string(ui_font, Vector2(50, 28), msg_text, Color(1, 0.95, 0.75))
 
 	for key in btn_rects:
+		if key == "PAUSE": continue
 		var r: Rect2 = btn_rects[key]
 		if key == "ATK":
 			draw_circle(r.get_center(), 14.0, Color(0.95, 0.72, 0.18, 0.5))
@@ -644,3 +823,16 @@ func _draw():
 		else:
 			draw_rect(r, Color(1, 1, 1, 0.25))
 			draw_rect(r, Color(1, 1, 1, 0.5), false, 1.0)
+
+	if game_state == "PAUSE":
+		draw_rect(Rect2(0, 0, 320, 180), Color(0.05, 0.04, 0.08, 0.82))
+		draw_string(ui_font, Vector2(128, 56), "GAME DIJEDA", Color(1.0, 0.9, 0.3))
+		_draw_btn(menu_rects["MAIN"], "LANJUT MAIN", Color(0.2, 0.65, 0.35))
+		_draw_btn(menu_rects["NEW"], "MULAI ULANG", Color(0.25, 0.45, 0.75))
+		_draw_btn(menu_rects["BGM"], "BGM: ON" if bgm_enabled else "BGM: OFF", Color(0.55, 0.4, 0.2))
+		_draw_btn(menu_rects["QUIT"], "KELUAR GAME", Color(0.65, 0.2, 0.25))
+
+func _draw_btn(r: Rect2, label: String, col: Color):
+	draw_rect(r, col)
+	draw_rect(r, Color(1, 1, 1, 0.7), false, 1.0)
+	draw_string(ui_font, Vector2(r.position.x + 12, r.position.y + r.size.y * 0.72), label, Color(1, 1, 1))
