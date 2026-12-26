@@ -794,24 +794,11 @@ func _draw_btn(r: Rect2, label: String, col: Color):
 	_draw_text_center(r.position.x + r.size.x * 0.5, r.position.y + (r.size.y + h) * 0.5 - 2.0, label, Color.white, 0.55)
 
 func _draw_sword_slash():
-	var progress := clamp(1.0 - (attack_timer / 0.2), 0.0, 1.0)
-	var center_ang := player_dir.angle()
-	var sweep := PI * 0.95
-	var start_ang := center_ang - sweep * 0.5
-	var cur_ang := start_ang + sweep * progress
-
-	draw_arc(player_pos, 15.5, start_ang, cur_ang, 16, Color(0.25, 0.78, 1.0, 0.75), 4.0)
-	draw_arc(player_pos, 14.0, start_ang, cur_ang, 16, Color(0.85, 0.97, 1.0, 0.95), 2.0)
-
-	var sw_dir := Vector2(cos(cur_ang), sin(cur_ang))
-	var perp := Vector2(-sw_dir.y, sw_dir.x)
-	var hilt := player_pos + sw_dir * 6.0
-	var tip := player_pos + sw_dir * 18.0
-
-	draw_line(hilt - perp * 2.5, hilt + perp * 2.5, Color(0.96, 0.78, 0.2), 2.0)
-	draw_line(hilt, tip, Color(0.75, 0.83, 0.94), 2.2)
-	draw_line(hilt, tip, Color.white, 1.0)
-
+	var s_center = player_pos + player_dir * 11.0
+	var perp = Vector2(-player_dir.y, player_dir.x)
+	draw_line(s_center - perp * 9.0, s_center + perp * 9.0, Color(0.7, 0.95, 1.0, 0.85), 3.0)
+	draw_line(player_pos + player_dir * 5.0, player_pos + player_dir * 16.0, Color(0.95, 0.95, 1.0), 2.5)
+	draw_line(player_pos + player_dir * 6.0 - perp * 3.0, player_pos + player_dir * 6.0 + perp * 3.0, Color(0.95, 0.78, 0.2), 2.0)
 
 func _draw():
 	if game_state == "ENDING":
