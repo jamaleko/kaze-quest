@@ -1,8 +1,8 @@
 name: Build Godot Android APK
 
 on:
-  push:
-    branches: [ main ]
+  #push:
+  #  branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -44,6 +44,35 @@ jobs:
           export/android/debug_keystore = "$GITHUB_WORKSPACE/debug.keystore"
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Generate Retro WAV Sounds
+        run: |
+          python3 - << 'EOF'
+          import wave, struct, math, random
+          def make_wav(filename, dur, f1, f2, noise_mix):
+              rate = 44100
+              n = int(dur * rate)
+              phase = 0.0
+              with wave.open(filename, 'w') as wf:
+                  wf.setnchannels(1)
+                  wf.setsampwidth(2)
+                  wf.setframerate(rate)
+                  frames = bytearray()
+                  for i in range(n):
+                      t = i / float(n)
+                      freq = f1 + (f2 - f1) * t
+                      phase += freq / rate
+                      sq = 1.0 if (phase % 1.0) < 0.5 else -1.0
+                      nz = random.uniform(-1.0, 1.0)
+                      val = sq * (1.0 - noise_mix) + nz * noise_mix
+                      env = (1.0 - t) * 0.45
+                      frames += struct.pack('<h', int(val * env * 32767))
+                  wf.writeframes(frames)
+          make_wav('slash.wav', 0.11, 950.0, 220.0, 0.65)
+          make_wav('hit.wav',   0.12, 320.0, 110.0, 0.15)
+          make_wav('kill.wav',  0.22, 420.0, 65.0,  0.50)
+          make_wav('hurt.wav',  0.24, 240.0, 80.0,  0.10)
           EOF
 
       - name: Export APK
