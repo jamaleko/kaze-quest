@@ -445,7 +445,7 @@ func _load_room(r: Vector2):
 		_add_enemy(Vector2(210, 90), b, 7, 1)
 	elif rkey != "0,0":
 		_add_enemy(Vector2(115, 48), b % 3, 2 + b / 2, 0)
-		_add_enemy(Vector2(235, 132), (b + 1) % 3, 2 + b / 2, 0)
+		_add_enemy(Vector2(256, 136), (b + 1) % 3, 2 + b / 2, 0)
 func _setup_virtual_controls():
 	btn_rects["UP"] = Rect2(31, 113, 20, 20)
 	btn_rects["DOWN"] = Rect2(31, 153, 20, 20)
