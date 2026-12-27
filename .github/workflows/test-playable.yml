@@ -45,22 +45,19 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Pack Raw RGBA Assets & WAVs
+      - name: Pack Assets into GDScript & Generate WAVs
         run: |
           python3 - << 'EOF'
           from PIL import Image
-          import wave, struct, random
+          import wave, struct, random, base64
 
-          def save_raw(img, out_name):
+          def to_b64(img):
               im = img.convert("RGBA")
               w, h = im.size
-              with open(out_name, "wb") as f:
-                  f.write(struct.pack("<HH", w, h))
-                  f.write(im.tobytes())
+              raw = struct.pack("<HH", w, h) + im.tobytes()
+              return base64.b64encode(raw).decode("ascii")
 
           bg = Image.open("assets/map_grassland.png").resize((320, 180), Image.NEAREST)
-          save_raw(bg, "bg.raw")
-
           sheet = Image.open("assets/sprites_sheet.png").convert("RGBA")
           W, H = sheet.size
           px = sheet.load()
@@ -71,16 +68,20 @@ jobs:
                       px[x, y] = (0, 0, 0, 0)
 
           names = [
-              ["h_down.raw", "h_walk.raw", "h_side.raw", "h_up.raw"],
-              ["liz_idle.raw", "liz_walk.raw", "slime.raw", "bat.raw"]
+              ["h_down", "h_walk", "h_side", "h_up"],
+              ["liz_idle", "liz_walk", "slime", "bat"]
           ]
           cw, ch = W // 4, H // 2
+          entries = [f'\t"bg": "{to_b64(bg)}"']
           for r in range(2):
               for c in range(4):
                   cell = sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
                   bbox = cell.getbbox()
                   if bbox: cell = cell.crop(bbox)
-                  save_raw(cell, names[r][c])
+                  entries.append(f'\t"{names[r][c]}": "{to_b64(cell)}"')
+
+          with open("TestAssets.gd", "w") as f:
+              f.write("extends Reference\nconst DATA := {\n" + ",\n".join(entries) + "\n}\n")
 
           def make_wav(filename, dur, f1, f2, noise_mix):
               rate = 44100; n = int(dur * rate); phase = 0.0
@@ -120,16 +121,9 @@ jobs:
               f.write('[node name="TestScene" type="Node2D"]\n')
               f.write('script = ExtResource( 1 )\n')
 
-          pg = open("project.godot").read()
-          pg = pg.replace("res://Main.tscn", "res://TestScene.tscn")
+          pg = open("project.godot").read().replace("res://Main.tscn", "res://TestScene.tscn")
           open("project.godot", "w").write(pg)
-
-          if __import__("os").path.exists("export_presets.cfg"):
-              ep = open("export_presets.cfg").read()
-              ep = ep.replace('include_filter=""', 'include_filter="*.raw, *.wav"')
-              open("export_presets.cfg", "w").write(ep)
           EOF
-
 
       - name: Export Test APK
         run: |
