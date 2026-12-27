@@ -1,0 +1,137 @@
+name: Build Test Playable Area APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-test-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17 & Pillow
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Python Pillow & Accept SDK Licenses
+        run: |
+          pip install -q pillow
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
+      - name: Download Godot 3.5.3 Headless & Templates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 3.5.3-stable -R godotengine/godot -p "Godot_v3.5.3-stable_linux_headless.64.zip" -p "Godot_v3.5.3-stable_export_templates.tpz"
+          unzip -q Godot_v3.5.3-stable_linux_headless.64.zip
+          chmod +x Godot_v3.5.3-stable_linux_headless.64
+          mkdir -p ~/.local/share/godot/templates/3.5.3.stable
+          unzip -q Godot_v3.5.3-stable_export_templates.tpz -d templates_tmp
+          mv templates_tmp/templates/* ~/.local/share/godot/templates/3.5.3.stable/
+
+      - name: Configure Godot Android SDK & Debug Keystore
+        run: |
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          mkdir -p ~/.config/godot
+          cat <<EOF > ~/.config/godot/editor_settings-3.tres
+          [gd_resource type="EditorSettings" format=2]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$GITHUB_WORKSPACE/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Auto-Crop Sprites, Clean BG & Generate WAVs
+        run: |
+          python3 - << 'EOF'
+          from PIL import Image
+          import wave, struct, random
+
+          src = Image.open("test_scene.png").convert("RGBA")
+          W, H = src.size
+
+          def extract_sprite(box_pct, out_name):
+              x1, y1 = int(box_pct[0] * W), int(box_pct[1] * H)
+              x2, y2 = int(box_pct[2] * W), int(box_pct[3] * H)
+              crop = src.crop((x1, y1, x2, y2)).convert("RGBA")
+              cw, ch = crop.size
+              px = crop.load()
+              bg_samples = [px[0, 0], px[cw - 1, 0], px[0, ch - 1], px[cw - 1, ch - 1]]
+              for y in range(ch):
+                  for x in range(cw):
+                      r, g, b, a = px[x, y]
+                      for br, bg, bb, _ in bg_samples:
+                          if abs(r - br) + abs(g - bg) + abs(b - bb) < 75:
+                              px[x, y] = (0, 0, 0, 0)
+                              break
+              crop.save(out_name)
+
+          extract_sprite((0.468, 0.595, 0.525, 0.715), "test_hero.png")
+          extract_sprite((0.635, 0.340, 0.705, 0.485), "test_mob.png")
+
+          # Bersihkan area hero, monster, & hati HUD lama pada background
+          bg = src.copy()
+          grass_patch = bg.crop((int(0.28 * W), int(0.75 * H), int(0.36 * W), int(0.88 * H)))
+          path_patch = bg.crop((int(0.50 * W), int(0.45 * H), int(0.58 * W), int(0.58 * H)))
+          bg.paste(path_patch, (int(0.465 * W), int(0.59 * H)))
+          bg.paste(grass_patch, (int(0.63 * W), int(0.335 * H)))
+          bg.paste(grass_patch, (int(0.79 * W), int(0.02 * H)))
+          bg.paste(grass_patch, (int(0.87 * W), int(0.02 * H)))
+          bg.save("test_bg.png")
+
+          def make_wav(filename, dur, f1, f2, noise_mix):
+              rate = 44100
+              n = int(dur * rate)
+              phase = 0.0
+              with wave.open(filename, 'w') as wf:
+                  wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(rate)
+                  frames = bytearray()
+                  for i in range(n):
+                      t = i / float(n)
+                      phase += (f1 + (f2 - f1) * t) / rate
+                      sq = 1.0 if (phase % 1.0) < 0.5 else -1.0
+                      val = sq * (1.0 - noise_mix) + random.uniform(-1.0, 1.0) * noise_mix
+                      frames += struct.pack('<h', int(val * (1.0 - t) * 0.45 * 32767))
+                  wf.writeframes(frames)
+
+          def make_bgm(filename):
+              rate = 22050
+              notes = [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 349.23, 440.00, 523.25, 440.00, 349.23]
+              with wave.open(filename, 'w') as wf:
+                  wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(rate)
+                  frames = bytearray()
+                  for freq in notes:
+                      n = int(0.22 * rate)
+                      for i in range(n):
+                          val = (1.0 if ((i * freq / rate) % 1.0) < 0.35 else -1.0) * max(0.0, 1.0 - (i / float(n)) * 0.6) * 0.16
+                          frames += struct.pack('<h', int(val * 32767))
+                  wf.writeframes(frames)
+
+          make_wav('slash.wav', 0.11, 950.0, 220.0, 0.65)
+          make_wav('hit.wav',   0.12, 320.0, 110.0, 0.15)
+          make_wav('kill.wav',  0.22, 420.0, 65.0,  0.50)
+          make_wav('hurt.wav',  0.24, 240.0, 80.0,  0.10)
+          make_bgm('bgm.wav')
+          EOF
+          sed -i 's|Main.tscn|TestScene.tscn|g' project.godot
+          cat <<EOF > TestScene.tscn
+          [gd_scene load_steps=2 format=2]
+          [ext_resource path="res://TestScene.gd" type="Script" id=1]
+          [node name="TestScene" type="Node2D"]
+          script = ExtResource( 1 )
+          EOF
+
+      - name: Export Test APK
+        run: |
+          mkdir -p build
+          ./Godot_v3.5.3-stable_linux_headless.64 --no-window --export-debug "Android" build/KazeQuest-TestArea.apk
+
+      - name: Upload Test APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KazeQuest-TestArea-APK
+          path: build/KazeQuest-TestArea.apk
