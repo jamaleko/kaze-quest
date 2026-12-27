@@ -43,13 +43,16 @@ var dpad_id := -1
 var touch_dir := Vector2.ZERO
 var btns := {}
 
-func _load_raw_png(path: String) -> Texture:
+func _load_raw(path: String) -> Texture:
 	var f := File.new()
-	if not f.file_exists(path):
-		return load(path)
+	if f.open(path, File.READ) != OK:
+		return null
+	var w := f.get_16()
+	var h := f.get_16()
+	var buf := f.get_buffer(w * h * 4)
+	f.close()
 	var img := Image.new()
-	if img.load(path) != OK:
-		return load(path)
+	img.create_from_data(w, h, false, Image.FORMAT_RGBA8, buf)
 	var tex := ImageTexture.new()
 	tex.create_from_image(img, 0)
 	return tex
@@ -57,15 +60,15 @@ func _load_raw_png(path: String) -> Texture:
 func _ready():
 	get_tree().set_auto_accept_quit(false)
 	get_tree().set_quit_on_go_back(false)
-	tex_bg = _load_raw_png("res://assets/map_grassland.png")
-	tex_h_down = _load_raw_png("res://assets/hero_down.png")
-	tex_h_walk = _load_raw_png("res://assets/hero_walk.png")
-	tex_h_side = _load_raw_png("res://assets/hero_side.png")
-	tex_h_up = _load_raw_png("res://assets/hero_up.png")
-	tex_liz_idle = _load_raw_png("res://assets/lizard_idle.png")
-	tex_liz_walk = _load_raw_png("res://assets/lizard_walk.png")
-	tex_slime = _load_raw_png("res://assets/slime.png")
-	tex_bat = _load_raw_png("res://assets/bat.png")
+	tex_bg = _load_raw("res://bg.raw")
+	tex_h_down = _load_raw("res://h_down.raw")
+	tex_h_walk = _load_raw("res://h_walk.raw")
+	tex_h_side = _load_raw("res://h_side.raw")
+	tex_h_up = _load_raw("res://h_up.raw")
+	tex_liz_idle = _load_raw("res://liz_idle.raw")
+	tex_liz_walk = _load_raw("res://liz_walk.raw")
+	tex_slime = _load_raw("res://slime.raw")
+	tex_bat = _load_raw("res://bat.raw")
 	_make_heart_tex()
 	_setup_audio()
 	_spawn_mobs()
@@ -75,6 +78,7 @@ func _ready():
 	btns["RIGHT"] = Rect2(51, 133, 20, 20)
 	btns["ATK"] = Rect2(276, 134, 30, 30)
 	btns["BOW"] = Rect2(238, 140, 26, 26)
+
 
 func _notification(what):
 	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST: get_tree().quit()
