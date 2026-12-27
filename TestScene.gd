@@ -1,5 +1,7 @@
 extends Node2D
 
+const Assets = preload("res://TestAssets.gd")
+
 var player_pos := Vector2(158, 118)
 var player_dir := Vector2.DOWN
 var player_speed := 72.0
@@ -43,16 +45,17 @@ var dpad_id := -1
 var touch_dir := Vector2.ZERO
 var btns := {}
 
-func _load_raw(path: String) -> Texture:
-	var f := File.new()
-	if f.open(path, File.READ) != OK:
+func _decode_tex(key: String) -> Texture:
+	if not Assets.DATA.has(key):
 		return null
-	var w := f.get_16()
-	var h := f.get_16()
-	var buf := f.get_buffer(w * h * 4)
-	f.close()
+	var raw: PoolByteArray = Marshalls.base64_to_raw(Assets.DATA[key])
+	if raw.size() < 8:
+		return null
+	var w := raw[0] | (raw[1] << 8)
+	var h := raw[2] | (raw[3] << 8)
+	var pixels := raw.subarray(4, 4 + w * h * 4 - 1)
 	var img := Image.new()
-	img.create_from_data(w, h, false, Image.FORMAT_RGBA8, buf)
+	img.create_from_data(w, h, false, Image.FORMAT_RGBA8, pixels)
 	var tex := ImageTexture.new()
 	tex.create_from_image(img, 0)
 	return tex
@@ -60,15 +63,15 @@ func _load_raw(path: String) -> Texture:
 func _ready():
 	get_tree().set_auto_accept_quit(false)
 	get_tree().set_quit_on_go_back(false)
-	tex_bg = _load_raw("res://bg.raw")
-	tex_h_down = _load_raw("res://h_down.raw")
-	tex_h_walk = _load_raw("res://h_walk.raw")
-	tex_h_side = _load_raw("res://h_side.raw")
-	tex_h_up = _load_raw("res://h_up.raw")
-	tex_liz_idle = _load_raw("res://liz_idle.raw")
-	tex_liz_walk = _load_raw("res://liz_walk.raw")
-	tex_slime = _load_raw("res://slime.raw")
-	tex_bat = _load_raw("res://bat.raw")
+	tex_bg = _decode_tex("bg")
+	tex_h_down = _decode_tex("h_down")
+	tex_h_walk = _decode_tex("h_walk")
+	tex_h_side = _decode_tex("h_side")
+	tex_h_up = _decode_tex("h_up")
+	tex_liz_idle = _decode_tex("liz_idle")
+	tex_liz_walk = _decode_tex("liz_walk")
+	tex_slime = _decode_tex("slime")
+	tex_bat = _decode_tex("bat")
 	_make_heart_tex()
 	_setup_audio()
 	_spawn_mobs()
@@ -78,7 +81,6 @@ func _ready():
 	btns["RIGHT"] = Rect2(51, 133, 20, 20)
 	btns["ATK"] = Rect2(276, 134, 30, 30)
 	btns["BOW"] = Rect2(238, 140, 26, 26)
-
 
 func _notification(what):
 	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST: get_tree().quit()
@@ -101,16 +103,15 @@ func _make_heart_tex():
 func _setup_audio():
 	sfx = AudioStreamPlayer.new(); add_child(sfx)
 	bgm = AudioStreamPlayer.new(); add_child(bgm)
-	if ResourceLoader.exists("res://slash.wav"): snd_slash = load("res://slash.wav")
-	if ResourceLoader.exists("res://hit.wav"): snd_hit = load("res://hit.wav")
-	if ResourceLoader.exists("res://kill.wav"): snd_kill = load("res://kill.wav")
-	if ResourceLoader.exists("res://hurt.wav"): snd_hurt = load("res://hurt.wav")
-	if ResourceLoader.exists("res://bgm.wav"):
-		var b = load("res://bgm.wav")
-		if b is AudioStreamSample:
-			b.loop_mode = AudioStreamSample.LOOP_FORWARD
-			b.loop_end = int(b.get_length() * b.mix_rate)
-		bgm.stream = b; bgm.play()
+	snd_slash = load("res://slash.wav")
+	snd_hit = load("res://hit.wav")
+	snd_kill = load("res://kill.wav")
+	snd_hurt = load("res://hurt.wav")
+	var b = load("res://bgm.wav")
+	if b is AudioStreamSample:
+		b.loop_mode = AudioStreamSample.LOOP_FORWARD
+		b.loop_end = int(b.get_length() * b.mix_rate)
+	bgm.stream = b; bgm.play()
 
 func _play(s: AudioStream):
 	if sfx and s: sfx.stream = s; sfx.play()
