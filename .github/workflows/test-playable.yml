@@ -119,6 +119,7 @@ jobs:
       - name: Import Assets & Export Test APK
         run: |
           mkdir -p build
+          sed -i 's|include_filter=""|include_filter="*.png, *.wav"|g' export_presets.cfg || true
           ./Godot_v3.5.3-stable_linux_headless.64 --editor --quit || true
           ./Godot_v3.5.3-stable_linux_headless.64 --no-window --export-debug "Android" build/KazeQuest-TestArea.apk
 
