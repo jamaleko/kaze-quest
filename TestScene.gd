@@ -1,7 +1,5 @@
 extends Node2D
 
-const Assets = preload("res://TestAssets.gd")
-
 var player_pos := Vector2(158, 118)
 var player_dir := Vector2.DOWN
 var player_speed := 72.0
@@ -45,33 +43,18 @@ var dpad_id := -1
 var touch_dir := Vector2.ZERO
 var btns := {}
 
-func _decode_tex(key: String) -> Texture:
-	if not Assets.DATA.has(key):
-		return null
-	var raw: PoolByteArray = Marshalls.base64_to_raw(Assets.DATA[key])
-	if raw.size() < 8:
-		return null
-	var w := raw[0] | (raw[1] << 8)
-	var h := raw[2] | (raw[3] << 8)
-	var pixels := raw.subarray(4, 4 + w * h * 4 - 1)
-	var img := Image.new()
-	img.create_from_data(w, h, false, Image.FORMAT_RGBA8, pixels)
-	var tex := ImageTexture.new()
-	tex.create_from_image(img, 0)
-	return tex
-
 func _ready():
 	get_tree().set_auto_accept_quit(false)
 	get_tree().set_quit_on_go_back(false)
-	tex_bg = _decode_tex("bg")
-	tex_h_down = _decode_tex("h_down")
-	tex_h_walk = _decode_tex("h_walk")
-	tex_h_side = _decode_tex("h_side")
-	tex_h_up = _decode_tex("h_up")
-	tex_liz_idle = _decode_tex("liz_idle")
-	tex_liz_walk = _decode_tex("liz_walk")
-	tex_slime = _decode_tex("slime")
-	tex_bat = _decode_tex("bat")
+	tex_bg = load("res://test_bg.png")
+	tex_h_down = load("res://h_down.png")
+	tex_h_walk = load("res://h_walk.png")
+	tex_h_side = load("res://h_side.png")
+	tex_h_up = load("res://h_up.png")
+	tex_liz_idle = load("res://liz_idle.png")
+	tex_liz_walk = load("res://liz_walk.png")
+	tex_slime = load("res://slime.png")
+	tex_bat = load("res://bat.png")
 	_make_heart_tex()
 	_setup_audio()
 	_spawn_mobs()
