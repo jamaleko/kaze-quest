@@ -53,6 +53,11 @@ func _ready():
 	btns["RIGHT"] = Rect2(51, 133, 20, 20)
 	btns["ATK"] = Rect2(276, 134, 30, 30)
 	btns["BOW"] = Rect2(238, 140, 26, 26)
+	
+	tex_hero = load("res://test_hero.png")
+	tex_hero_walk = load("res://test_hero_walk.png")
+	tex_mob = load("res://test_mob.png")
+	tex_mob_walk = load("res://test_mob_walk.png")
 
 func _notification(what):
 	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -236,6 +241,21 @@ func _draw():
 		draw_rect(btns[k], Color(1, 1, 1, 0.45), false)
 	draw_circle(btns["ATK"].position + Vector2(15, 15), 14, Color(0.88, 0.65, 0.18, 0.75))
 	draw_circle(btns["BOW"].position + Vector2(13, 13), 12, Color(0.2, 0.62, 0.88, 0.75))
+	
+	var step := int(anim_t * 8.0) % 2 == 1
+	for e in enemies:
+		var mod = Color(2.5, 0.5, 0.5) if e["hit"] > 0 else Color.white
+		draw_ellipse_shadow(e["pos"] + Vector2(0, 8))
+		var mt = tex_mob_walk if (step and tex_mob_walk) else tex_mob
+		if mt: draw_texture_rect(mt, Rect2(e["pos"] - Vector2(10, 12), Vector2(20, 22)), false, mod)
+	for pr in projectiles:
+		draw_rect(Rect2(pr["pos"] - Vector2(2, 2), Vector2(4, 4)), Color(1, 0.9, 0.3) if pr["p"] else Color(1, 0.3, 0.2))
+	if invuln_timer <= 0 or int(anim_t * 16) % 2 == 0:
+		draw_ellipse_shadow(player_pos + Vector2(0, 7))
+		var is_mv := touch_dir.length() > 0 or Input.is_action_pressed("ui_up") or Input.is_action_pressed("ui_down") or Input.is_action_pressed("ui_left") or Input.is_action_pressed("ui_right")
+		var ht = tex_hero_walk if (is_mv and step and tex_hero_walk) else tex_hero
+		if ht: draw_texture_rect(ht, Rect2(player_pos - Vector2(9, 11), Vector2(18, 20)), false)
+
 
 func draw_ellipse_shadow(p: Vector2):
 	draw_rect(Rect2(p - Vector2(5, 1), Vector2(10, 3)), Color(0, 0, 0, 0.35))
