@@ -16,7 +16,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install Python Pillow & Accept SDK Licenses
+      - name: Install Pillow & Accept Android SDK Licenses
         run: |
           pip install -q pillow
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
@@ -45,36 +45,42 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Slice Magenta Sprite Sheet & Generate WAVs
+      - name: Pack Raw RGBA Assets & WAVs
         run: |
           python3 - << 'EOF'
           from PIL import Image
           import wave, struct, random
 
+          def save_raw(img, out_name):
+              im = img.convert("RGBA")
+              w, h = im.size
+              with open(out_name, "wb") as f:
+                  f.write(struct.pack("<HH", w, h))
+                  f.write(im.tobytes())
+
+          bg = Image.open("assets/map_grassland.png").resize((320, 180), Image.NEAREST)
+          save_raw(bg, "bg.raw")
+
           sheet = Image.open("assets/sprites_sheet.png").convert("RGBA")
           W, H = sheet.size
           px = sheet.load()
-
-          # Bersihkan latar belakang magenta (#FF00FF)
           for y in range(H):
               for x in range(W):
                   r, g, b, _ = px[x, y]
                   if r > 165 and b > 165 and g < 115:
                       px[x, y] = (0, 0, 0, 0)
 
-          # Potong presisi 4 kolom x 2 baris lalu trim tepi transparan
           names = [
-              ["hero_down.png", "hero_walk.png", "hero_side.png", "hero_up.png"],
-              ["lizard_idle.png", "lizard_walk.png", "slime.png", "bat.png"]
+              ["h_down.raw", "h_walk.raw", "h_side.raw", "h_up.raw"],
+              ["liz_idle.raw", "liz_walk.raw", "slime.raw", "bat.raw"]
           ]
           cw, ch = W // 4, H // 2
           for r in range(2):
               for c in range(4):
                   cell = sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
                   bbox = cell.getbbox()
-                  if bbox:
-                      cell = cell.crop(bbox)
-                  cell.save("assets/" + names[r][c])
+                  if bbox: cell = cell.crop(bbox)
+                  save_raw(cell, names[r][c])
 
           def make_wav(filename, dur, f1, f2, noise_mix):
               rate = 44100; n = int(dur * rate); phase = 0.0
@@ -109,6 +115,7 @@ jobs:
           make_bgm('bgm.wav')
           EOF
           sed -i 's|Main.tscn|TestScene.tscn|g' project.godot
+          sed -i 's|include_filter=""|include_filter="*.raw, *.wav"|g' export_presets.cfg || true
           cat <<EOF > TestScene.tscn
           [gd_scene load_steps=2 format=2]
           [ext_resource path="res://TestScene.gd" type="Script" id=1]
@@ -116,11 +123,9 @@ jobs:
           script = ExtResource( 1 )
           EOF
 
-      - name: Import Assets & Export Test APK
+      - name: Export Test APK
         run: |
           mkdir -p build
-          sed -i 's|include_filter=""|include_filter="*.png, *.wav"|g' export_presets.cfg || true
-          ./Godot_v3.5.3-stable_linux_headless.64 --editor --quit || true
           ./Godot_v3.5.3-stable_linux_headless.64 --no-window --export-debug "Android" build/KazeQuest-TestArea.apk
 
       - name: Upload Test APK Artifact
