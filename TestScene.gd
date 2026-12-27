@@ -43,18 +43,29 @@ var dpad_id := -1
 var touch_dir := Vector2.ZERO
 var btns := {}
 
+func _load_raw_png(path: String) -> Texture:
+	var f := File.new()
+	if not f.file_exists(path):
+		return load(path)
+	var img := Image.new()
+	if img.load(path) != OK:
+		return load(path)
+	var tex := ImageTexture.new()
+	tex.create_from_image(img, 0)
+	return tex
+
 func _ready():
 	get_tree().set_auto_accept_quit(false)
 	get_tree().set_quit_on_go_back(false)
-	tex_bg = load("res://assets/map_grassland.png")
-	tex_h_down = load("res://assets/hero_down.png")
-	tex_h_walk = load("res://assets/hero_walk.png")
-	tex_h_side = load("res://assets/hero_side.png")
-	tex_h_up = load("res://assets/hero_up.png")
-	tex_liz_idle = load("res://assets/lizard_idle.png")
-	tex_liz_walk = load("res://assets/lizard_walk.png")
-	tex_slime = load("res://assets/slime.png")
-	tex_bat = load("res://assets/bat.png")
+	tex_bg = _load_raw_png("res://assets/map_grassland.png")
+	tex_h_down = _load_raw_png("res://assets/hero_down.png")
+	tex_h_walk = _load_raw_png("res://assets/hero_walk.png")
+	tex_h_side = _load_raw_png("res://assets/hero_side.png")
+	tex_h_up = _load_raw_png("res://assets/hero_up.png")
+	tex_liz_idle = _load_raw_png("res://assets/lizard_idle.png")
+	tex_liz_walk = _load_raw_png("res://assets/lizard_walk.png")
+	tex_slime = _load_raw_png("res://assets/slime.png")
+	tex_bat = _load_raw_png("res://assets/bat.png")
 	_make_heart_tex()
 	_setup_audio()
 	_spawn_mobs()
@@ -86,15 +97,16 @@ func _make_heart_tex():
 func _setup_audio():
 	sfx = AudioStreamPlayer.new(); add_child(sfx)
 	bgm = AudioStreamPlayer.new(); add_child(bgm)
-	snd_slash = load("res://slash.wav")
-	snd_hit = load("res://hit.wav")
-	snd_kill = load("res://kill.wav")
-	snd_hurt = load("res://hurt.wav")
-	var b = load("res://bgm.wav")
-	if b is AudioStreamSample:
-		b.loop_mode = AudioStreamSample.LOOP_FORWARD
-		b.loop_end = int(b.get_length() * b.mix_rate)
-	bgm.stream = b; bgm.play()
+	if ResourceLoader.exists("res://slash.wav"): snd_slash = load("res://slash.wav")
+	if ResourceLoader.exists("res://hit.wav"): snd_hit = load("res://hit.wav")
+	if ResourceLoader.exists("res://kill.wav"): snd_kill = load("res://kill.wav")
+	if ResourceLoader.exists("res://hurt.wav"): snd_hurt = load("res://hurt.wav")
+	if ResourceLoader.exists("res://bgm.wav"):
+		var b = load("res://bgm.wav")
+		if b is AudioStreamSample:
+			b.loop_mode = AudioStreamSample.LOOP_FORWARD
+			b.loop_end = int(b.get_length() * b.mix_rate)
+		bgm.stream = b; bgm.play()
 
 func _play(s: AudioStream):
 	if sfx and s: sfx.stream = s; sfx.play()
@@ -104,6 +116,7 @@ func _spawn_mobs():
 	enemies.append({"pos": Vector2(214, 72), "type": 0, "hp": 4, "hit": 0.0, "cd": 1.8})
 	enemies.append({"pos": Vector2(186, 36), "type": 1, "hp": 2, "hit": 0.0, "cd": 9.0})
 	enemies.append({"pos": Vector2(264, 92), "type": 2, "hp": 3, "hit": 0.0, "cd": 2.5})
+
 func _input(ev):
 	if ev is InputEventKey and ev.pressed and (ev.scancode == KEY_BACK or ev.scancode == 16777217): get_tree().quit()
 	if ev is InputEventScreenTouch and ev.pressed:
