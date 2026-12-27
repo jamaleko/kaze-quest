@@ -43,18 +43,43 @@ var dpad_id := -1
 var touch_dir := Vector2.ZERO
 var btns := {}
 
+func _unpack_tex(dict: Dictionary, key: String) -> Texture:
+	if not dict.has(key): return null
+	var item: Dictionary = dict[key]
+	var w := int(item.get("w", 0))
+	var h := int(item.get("h", 0))
+	var sz := int(item.get("sz", 0))
+	var b64: String = item.get("d", "")
+	if w <= 0 or h <= 0 or sz <= 0 or b64 == "": return null
+	var comp: PoolByteArray = Marshalls.base64_to_raw(b64)
+	var raw: PoolByteArray = comp.decompress(sz, File.COMPRESSION_DEFLATE)
+	if raw.size() != sz: return null
+	var img := Image.new()
+	img.create_from_data(w, h, false, Image.FORMAT_RGBA8, raw)
+	var tex := ImageTexture.new()
+	tex.create_from_image(img, 0)
+	return tex
+
+func _load_all_art():
+	var f := File.new()
+	if f.open("res://art_data.json", File.READ) != OK: return
+	var parsed = parse_json(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY: return
+	tex_bg = _unpack_tex(parsed, "bg")
+	tex_h_down = _unpack_tex(parsed, "h_down")
+	tex_h_walk = _unpack_tex(parsed, "h_walk")
+	tex_h_side = _unpack_tex(parsed, "h_side")
+	tex_h_up = _unpack_tex(parsed, "h_up")
+	tex_liz_idle = _unpack_tex(parsed, "liz_idle")
+	tex_liz_walk = _unpack_tex(parsed, "liz_walk")
+	tex_slime = _unpack_tex(parsed, "slime")
+	tex_bat = _unpack_tex(parsed, "bat")
+
 func _ready():
 	get_tree().set_auto_accept_quit(false)
 	get_tree().set_quit_on_go_back(false)
-	tex_bg = load("res://test_bg.png")
-	tex_h_down = load("res://h_down.png")
-	tex_h_walk = load("res://h_walk.png")
-	tex_h_side = load("res://h_side.png")
-	tex_h_up = load("res://h_up.png")
-	tex_liz_idle = load("res://liz_idle.png")
-	tex_liz_walk = load("res://liz_walk.png")
-	tex_slime = load("res://slime.png")
-	tex_bat = load("res://bat.png")
+	_load_all_art()
 	_make_heart_tex()
 	_setup_audio()
 	_spawn_mobs()
