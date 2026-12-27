@@ -113,15 +113,23 @@ jobs:
           make_wav('kill.wav',  0.22, 420.0, 65.0,  0.50)
           make_wav('hurt.wav',  0.24, 240.0, 80.0,  0.10)
           make_bgm('bgm.wav')
+
+          with open("TestScene.tscn", "w") as f:
+              f.write('[gd_scene load_steps=2 format=2]\n')
+              f.write('[ext_resource path="res://TestScene.gd" type="Script" id=1]\n')
+              f.write('[node name="TestScene" type="Node2D"]\n')
+              f.write('script = ExtResource( 1 )\n')
+
+          pg = open("project.godot").read()
+          pg = pg.replace("res://Main.tscn", "res://TestScene.tscn")
+          open("project.godot", "w").write(pg)
+
+          if __import__("os").path.exists("export_presets.cfg"):
+              ep = open("export_presets.cfg").read()
+              ep = ep.replace('include_filter=""', 'include_filter="*.raw, *.wav"')
+              open("export_presets.cfg", "w").write(ep)
           EOF
-          sed -i 's|Main.tscn|TestScene.tscn|g' project.godot
-          sed -i 's|include_filter=""|include_filter="*.raw, *.wav"|g' export_presets.cfg || true
-          cat <<EOF > TestScene.tscn
-          [gd_scene load_steps=2 format=2]
-          [ext_resource path="res://TestScene.gd" type="Script" id=1]
-          [node name="TestScene" type="Node2D"]
-          script = ExtResource( 1 )
-          EOF
+
 
       - name: Export Test APK
         run: |
