@@ -106,16 +106,8 @@ jobs:
           make_wav('kill.wav',  0.22, 420.0, 65.0,  0.50)
           make_wav('hurt.wav',  0.24, 240.0, 80.0,  0.10)
           make_bgm('bgm.wav')
-
-          with open("TestScene.tscn", "w") as f:
-              f.write('[gd_scene load_steps=2 format=2]\n')
-              f.write('[ext_resource path="res://TestScene.gd" type="Script" id=1]\n')
-              f.write('[node name="TestScene" type="Node2D"]\n')
-              f.write('script = ExtResource( 1 )\n')
-
-          pg = open("project.godot").read().replace("res://Main.tscn", "res://TestScene.tscn")
-          open("project.godot", "w").write(pg)
           EOF
+          cp TestScene.gd Main.gd
 
       - name: Import PNGs & Export Test APK
         run: |
