@@ -10,7 +10,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17 & Pillow
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -45,64 +45,64 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Auto-Crop Sprites, Clean BG & Generate WAVs
+      - name: Slice Magenta Sprite Sheet & Generate WAVs
         run: |
           python3 - << 'EOF'
           from PIL import Image
           import wave, struct, random
 
-          src = Image.open("test_scene.png").convert("RGBA")
-          W, H = src.size
+          sheet = Image.open("assets/sprites_sheet.png").convert("RGBA")
+          W, H = sheet.size
+          px = sheet.load()
 
-          def extract_solid_sprite(box_pct, out_idle, out_walk):
-              x1, y1 = int(box_pct[0] * W), int(box_pct[1] * H)
-              x2, y2 = int(box_pct[2] * W), int(box_pct[3] * H)
-              crop = src.crop((x1, y1, x2, y2)).convert("RGBA")
-              cw, ch = crop.size
-              px = crop.load()
-              visited = set()
-              stack = [(x, 0) for x in range(cw)] + [(x, ch - 1) for x in range(cw)] + [(0, y) for y in range(ch)] + [(cw - 1, y) for y in range(ch)]
-              while stack:
-                  cx, cy = stack.pop()
-                  if (cx, cy) in visited or not (0 <= cx < cw and 0 <= cy < ch):
-                      continue
-                  visited.add((cx, cy))
-                  r, g, b, _ = px[cx, cy]
-                  # Berhenti jika menyentuh garis tepi gelap (outline karakter)
-                  if (r + g + b) < 235:
-                      continue
-                  px[cx, cy] = (0, 0, 0, 0)
-                  stack.extend([(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)])
-              crop.save(out_idle)
+          # Ubah background magenta menjadi transparan bersih
+          mask = [[False] * W for _ in range(H)]
+          for y in range(H):
+              for x in range(W):
+                  r, g, b, _ = px[x, y]
+                  if r > 170 and b > 170 and g < 110:
+                      px[x, y] = (0, 0, 0, 0)
+                  else:
+                      mask[y][x] = True
 
-              # Buat frame ke-2 (kaki melangkah bergantian)
-              walk = crop.copy()
-              wpx = walk.load()
-              leg_y = int(ch * 0.72)
-              for y in range(ch - 1, leg_y, -1):
-                  for x in range(cw // 2):
-                      wpx[x, y] = wpx[x, max(leg_y, y - 2)]
-              walk.save(out_walk)
+          # Deteksi otomatis kotak tiap sprite (Connected Components)
+          visited = [[False] * W for _ in range(H)]
+          boxes = []
+          for y in range(H):
+              for x in range(W):
+                  if mask[y][x] and not visited[y][x]:
+                      stack = [(x, y)]
+                      visited[y][x] = True
+                      min_x = max_x = x
+                      min_y = max_y = y
+                      cnt = 0
+                      while stack:
+                          cx, cy = stack.pop()
+                          cnt += 1
+                          if cx < min_x: min_x = cx
+                          if cx > max_x: max_x = cx
+                          if cy < min_y: min_y = cy
+                          if cy > max_y: max_y = cy
+                          for nx in range(max(0, cx - 2), min(W, cx + 3)):
+                              for ny in range(max(0, cy - 2), min(H, cy + 3)):
+                                  if mask[ny][nx] and not visited[ny][nx]:
+                                      visited[ny][nx] = True
+                                      stack.append((nx, ny))
+                      if cnt > 400:
+                          boxes.append((min_x, min_y, max_x + 1, max_y + 1))
 
-          extract_solid_sprite((0.462, 0.560, 0.530, 0.715), "test_hero.png", "test_hero_walk.png")
-          extract_solid_sprite((0.630, 0.305, 0.712, 0.480), "test_mob.png", "test_mob_walk.png")
-
-          # Tutup posisi asli hero, monster, & hati HUD lama secara menyeluruh
-          bg = src.copy()
-          path_patch = bg.crop((int(0.49 * W), int(0.44 * H), int(0.57 * W), int(0.56 * H)))
-          grass_patch = bg.crop((int(0.26 * W), int(0.75 * H), int(0.35 * W), int(0.92 * H)))
-          bg.paste(path_patch, (int(0.460 * W), int(0.555 * H)))
-          bg.paste(path_patch, (int(0.460 * W), int(0.605 * H)))
-          bg.paste(grass_patch, (int(0.625 * W), int(0.300 * H)))
-          bg.paste(grass_patch, (int(0.625 * W), int(0.330 * H)))
-          bg.paste(grass_patch, (int(0.785 * W), int(0.02 * H)))
-          bg.paste(grass_patch, (int(0.865 * W), int(0.02 * H)))
-          bg.save("test_bg.png")
+          # Urutkan baris atas (4 hero) lalu baris bawah (4 monster)
+          mid_y = H * 0.5
+          top_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 < mid_y], key=lambda b: b[0])
+          bot_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 >= mid_y], key=lambda b: b[0])
+          ordered = top_row[:4] + bot_row[:4]
+          names = ["hero_down.png", "hero_walk.png", "hero_side.png", "hero_up.png",
+                   "lizard_idle.png", "lizard_walk.png", "slime.png", "bat.png"]
+          for box, name in zip(ordered, names):
+              sheet.crop(box).save("assets/" + name)
 
           def make_wav(filename, dur, f1, f2, noise_mix):
-              rate = 44100
-              n = int(dur * rate)
-              phase = 0.0
+              rate = 44100; n = int(dur * rate); phase = 0.0
               with wave.open(filename, 'w') as wf:
                   wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(rate)
                   frames = bytearray()
@@ -133,7 +133,6 @@ jobs:
           make_wav('hurt.wav',  0.24, 240.0, 80.0,  0.10)
           make_bgm('bgm.wav')
           EOF
-          
           sed -i 's|Main.tscn|TestScene.tscn|g' project.godot
           cat <<EOF > TestScene.tscn
           [gd_scene load_steps=2 format=2]
