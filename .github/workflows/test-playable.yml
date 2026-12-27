@@ -45,15 +45,20 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Slice Sprites to Root & Generate WAVs
+      - name: Pack Compressed Art JSON & WAVs
         run: |
           python3 - << 'EOF'
           from PIL import Image
-          import wave, struct, random
+          import wave, struct, random, zlib, base64, json
 
-          bg = Image.open("assets/map_grassland.png").convert("RGBA").resize((320, 180), Image.NEAREST)
-          bg.save("test_bg.png")
+          def pack_img(im):
+              rgba = im.convert("RGBA")
+              w, h = rgba.size
+              raw = rgba.tobytes()
+              comp = zlib.compress(raw, 9)
+              return {"w": w, "h": h, "sz": len(raw), "d": base64.b64encode(comp).decode("ascii")}
 
+          bg = Image.open("assets/map_grassland.png").resize((320, 180), Image.NEAREST)
           sheet = Image.open("assets/sprites_sheet.png").convert("RGBA")
           W, H = sheet.size
           px = sheet.load()
@@ -64,16 +69,20 @@ jobs:
                       px[x, y] = (0, 0, 0, 0)
 
           names = [
-              ["h_down.png", "h_walk.png", "h_side.png", "h_up.png"],
-              ["liz_idle.png", "liz_walk.png", "slime.png", "bat.png"]
+              ["h_down", "h_walk", "h_side", "h_up"],
+              ["liz_idle", "liz_walk", "slime", "bat"]
           ]
           cw, ch = W // 4, H // 2
+          out = {"bg": pack_img(bg)}
           for r in range(2):
               for c in range(4):
                   cell = sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
                   bbox = cell.getbbox()
                   if bbox: cell = cell.crop(bbox)
-                  cell.save(names[r][c])
+                  out[names[r][c]] = pack_img(cell)
+
+          with open("art_data.json", "w") as f:
+              json.dump(out, f)
 
           def make_wav(filename, dur, f1, f2, noise_mix):
               rate = 44100; n = int(dur * rate); phase = 0.0
@@ -109,10 +118,9 @@ jobs:
           EOF
           cp TestScene.gd Main.gd
 
-      - name: Import PNGs & Export Test APK
+      - name: Export Test APK
         run: |
           mkdir -p build
-          ./Godot_v3.5.3-stable_linux_headless.64 --editor --quit || true
           ./Godot_v3.5.3-stable_linux_headless.64 --no-window --export-debug "Android" build/KazeQuest-TestArea.apk
 
       - name: Upload Test APK Artifact
