@@ -55,51 +55,26 @@ jobs:
           W, H = sheet.size
           px = sheet.load()
 
-          # Ubah background magenta menjadi transparan bersih
-          mask = [[False] * W for _ in range(H)]
+          # Bersihkan latar belakang magenta (#FF00FF)
           for y in range(H):
               for x in range(W):
                   r, g, b, _ = px[x, y]
-                  if r > 170 and b > 170 and g < 110:
+                  if r > 165 and b > 165 and g < 115:
                       px[x, y] = (0, 0, 0, 0)
-                  else:
-                      mask[y][x] = True
 
-          # Deteksi otomatis kotak tiap sprite (Connected Components)
-          visited = [[False] * W for _ in range(H)]
-          boxes = []
-          for y in range(H):
-              for x in range(W):
-                  if mask[y][x] and not visited[y][x]:
-                      stack = [(x, y)]
-                      visited[y][x] = True
-                      min_x = max_x = x
-                      min_y = max_y = y
-                      cnt = 0
-                      while stack:
-                          cx, cy = stack.pop()
-                          cnt += 1
-                          if cx < min_x: min_x = cx
-                          if cx > max_x: max_x = cx
-                          if cy < min_y: min_y = cy
-                          if cy > max_y: max_y = cy
-                          for nx in range(max(0, cx - 2), min(W, cx + 3)):
-                              for ny in range(max(0, cy - 2), min(H, cy + 3)):
-                                  if mask[ny][nx] and not visited[ny][nx]:
-                                      visited[ny][nx] = True
-                                      stack.append((nx, ny))
-                      if cnt > 400:
-                          boxes.append((min_x, min_y, max_x + 1, max_y + 1))
-
-          # Urutkan baris atas (4 hero) lalu baris bawah (4 monster)
-          mid_y = H * 0.5
-          top_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 < mid_y], key=lambda b: b[0])
-          bot_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 >= mid_y], key=lambda b: b[0])
-          ordered = top_row[:4] + bot_row[:4]
-          names = ["hero_down.png", "hero_walk.png", "hero_side.png", "hero_up.png",
-                   "lizard_idle.png", "lizard_walk.png", "slime.png", "bat.png"]
-          for box, name in zip(ordered, names):
-              sheet.crop(box).save("assets/" + name)
+          # Potong presisi 4 kolom x 2 baris lalu trim tepi transparan
+          names = [
+              ["hero_down.png", "hero_walk.png", "hero_side.png", "hero_up.png"],
+              ["lizard_idle.png", "lizard_walk.png", "slime.png", "bat.png"]
+          ]
+          cw, ch = W // 4, H // 2
+          for r in range(2):
+              for c in range(4):
+                  cell = sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
+                  bbox = cell.getbbox()
+                  if bbox:
+                      cell = cell.crop(bbox)
+                  cell.save("assets/" + names[r][c])
 
           def make_wav(filename, dur, f1, f2, noise_mix):
               rate = 44100; n = int(dur * rate); phase = 0.0
@@ -141,9 +116,10 @@ jobs:
           script = ExtResource( 1 )
           EOF
 
-      - name: Export Test APK
+      - name: Import Assets & Export Test APK
         run: |
           mkdir -p build
+          ./Godot_v3.5.3-stable_linux_headless.64 --editor --quit || true
           ./Godot_v3.5.3-stable_linux_headless.64 --no-window --export-debug "Android" build/KazeQuest-TestArea.apk
 
       - name: Upload Test APK Artifact
