@@ -45,19 +45,15 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Pack Assets into GDScript & Generate WAVs
+      - name: Slice Sprites to Root & Generate WAVs
         run: |
           python3 - << 'EOF'
           from PIL import Image
-          import wave, struct, random, base64
+          import wave, struct, random
 
-          def to_b64(img):
-              im = img.convert("RGBA")
-              w, h = im.size
-              raw = struct.pack("<HH", w, h) + im.tobytes()
-              return base64.b64encode(raw).decode("ascii")
+          bg = Image.open("assets/map_grassland.png").convert("RGBA").resize((320, 180), Image.NEAREST)
+          bg.save("test_bg.png")
 
-          bg = Image.open("assets/map_grassland.png").resize((320, 180), Image.NEAREST)
           sheet = Image.open("assets/sprites_sheet.png").convert("RGBA")
           W, H = sheet.size
           px = sheet.load()
@@ -68,20 +64,16 @@ jobs:
                       px[x, y] = (0, 0, 0, 0)
 
           names = [
-              ["h_down", "h_walk", "h_side", "h_up"],
-              ["liz_idle", "liz_walk", "slime", "bat"]
+              ["h_down.png", "h_walk.png", "h_side.png", "h_up.png"],
+              ["liz_idle.png", "liz_walk.png", "slime.png", "bat.png"]
           ]
           cw, ch = W // 4, H // 2
-          entries = [f'\t"bg": "{to_b64(bg)}"']
           for r in range(2):
               for c in range(4):
                   cell = sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
                   bbox = cell.getbbox()
                   if bbox: cell = cell.crop(bbox)
-                  entries.append(f'\t"{names[r][c]}": "{to_b64(cell)}"')
-
-          with open("TestAssets.gd", "w") as f:
-              f.write("extends Reference\nconst DATA := {\n" + ",\n".join(entries) + "\n}\n")
+                  cell.save(names[r][c])
 
           def make_wav(filename, dur, f1, f2, noise_mix):
               rate = 44100; n = int(dur * rate); phase = 0.0
@@ -125,9 +117,10 @@ jobs:
           open("project.godot", "w").write(pg)
           EOF
 
-      - name: Export Test APK
+      - name: Import PNGs & Export Test APK
         run: |
           mkdir -p build
+          ./Godot_v3.5.3-stable_linux_headless.64 --editor --quit || true
           ./Godot_v3.5.3-stable_linux_headless.64 --no-window --export-debug "Android" build/KazeQuest-TestArea.apk
 
       - name: Upload Test APK Artifact
