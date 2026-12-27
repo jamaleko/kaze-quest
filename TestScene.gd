@@ -22,7 +22,9 @@ var walls := [
 
 var tex_bg: Texture
 var tex_hero: Texture
+var tex_hero_walk: Texture
 var tex_mob: Texture
+var tex_mob_walk: Texture
 var tex_heart: Texture
 
 var sfx: AudioStreamPlayer
@@ -43,7 +45,9 @@ func _ready():
 	get_tree().set_quit_on_go_back(false)
 	tex_bg = load("res://test_bg.png")
 	tex_hero = load("res://test_hero.png")
+	tex_hero_walk = load("res://test_hero_walk.png")
 	tex_mob = load("res://test_mob.png")
+	tex_mob_walk = load("res://test_mob_walk.png")
 	_make_heart_tex()
 	_setup_audio()
 	_spawn_mobs()
@@ -53,11 +57,6 @@ func _ready():
 	btns["RIGHT"] = Rect2(51, 133, 20, 20)
 	btns["ATK"] = Rect2(276, 134, 30, 30)
 	btns["BOW"] = Rect2(238, 140, 26, 26)
-	
-	tex_hero = load("res://test_hero.png")
-	tex_hero_walk = load("res://test_hero_walk.png")
-	tex_mob = load("res://test_mob.png")
-	tex_mob_walk = load("res://test_mob_walk.png")
 
 func _notification(what):
 	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -219,29 +218,6 @@ func _process(delta):
 
 func _draw():
 	if tex_bg: draw_texture_rect(tex_bg, Rect2(0, 0, 320, 180), false)
-	for e in enemies:
-		var mod = Color(2.5, 0.5, 0.5) if e["hit"] > 0 else Color.white
-		draw_ellipse_shadow(e["pos"] + Vector2(0, 8))
-		if tex_mob: draw_texture_rect(tex_mob, Rect2(e["pos"] - Vector2(10, 12), Vector2(20, 22)), false, mod)
-	for pr in projectiles:
-		draw_rect(Rect2(pr["pos"] - Vector2(2, 2), Vector2(4, 4)), Color(1, 0.9, 0.3) if pr["p"] else Color(1, 0.3, 0.2))
-	if invuln_timer <= 0 or int(anim_t * 16) % 2 == 0:
-		draw_ellipse_shadow(player_pos + Vector2(0, 7))
-		if tex_hero: draw_texture_rect(tex_hero, Rect2(player_pos - Vector2(9, 11), Vector2(18, 20)), false)
-	if attack_timer > 0:
-		var sc = player_pos + player_dir * 11.0
-		var pp = Vector2(-player_dir.y, player_dir.x)
-		draw_line(sc - pp * 9.0, sc + pp * 9.0, Color(0.7, 0.95, 1.0, 0.85), 3.0)
-		draw_line(player_pos + player_dir * 5.0, player_pos + player_dir * 16.0, Color(0.95, 0.95, 1.0), 2.5)
-		draw_line(player_pos + player_dir * 6.0 - pp * 3.0, player_pos + player_dir * 6.0 + pp * 3.0, Color(0.95, 0.78, 0.2), 2.0)
-	for h in range(max_hp):
-		if tex_heart: draw_texture(tex_heart, Vector2(256 + h * 9, 6))
-	for k in ["UP", "DOWN", "LEFT", "RIGHT"]:
-		draw_rect(btns[k], Color(0.15, 0.18, 0.28, 0.6))
-		draw_rect(btns[k], Color(1, 1, 1, 0.45), false)
-	draw_circle(btns["ATK"].position + Vector2(15, 15), 14, Color(0.88, 0.65, 0.18, 0.75))
-	draw_circle(btns["BOW"].position + Vector2(13, 13), 12, Color(0.2, 0.62, 0.88, 0.75))
-	
 	var step := int(anim_t * 8.0) % 2 == 1
 	for e in enemies:
 		var mod = Color(2.5, 0.5, 0.5) if e["hit"] > 0 else Color.white
@@ -255,7 +231,19 @@ func _draw():
 		var is_mv := touch_dir.length() > 0 or Input.is_action_pressed("ui_up") or Input.is_action_pressed("ui_down") or Input.is_action_pressed("ui_left") or Input.is_action_pressed("ui_right")
 		var ht = tex_hero_walk if (is_mv and step and tex_hero_walk) else tex_hero
 		if ht: draw_texture_rect(ht, Rect2(player_pos - Vector2(9, 11), Vector2(18, 20)), false)
-
+	if attack_timer > 0:
+		var sc = player_pos + player_dir * 11.0
+		var pp = Vector2(-player_dir.y, player_dir.x)
+		draw_line(sc - pp * 9.0, sc + pp * 9.0, Color(0.7, 0.95, 1.0, 0.85), 3.0)
+		draw_line(player_pos + player_dir * 5.0, player_pos + player_dir * 16.0, Color(0.95, 0.95, 1.0), 2.5)
+		draw_line(player_pos + player_dir * 6.0 - pp * 3.0, player_pos + player_dir * 6.0 + pp * 3.0, Color(0.95, 0.78, 0.2), 2.0)
+	for h in range(max_hp):
+		if tex_heart: draw_texture(tex_heart, Vector2(256 + h * 9, 6))
+	for k in ["UP", "DOWN", "LEFT", "RIGHT"]:
+		draw_rect(btns[k], Color(0.15, 0.18, 0.28, 0.6))
+		draw_rect(btns[k], Color(1, 1, 1, 0.45), false)
+	draw_circle(btns["ATK"].position + Vector2(15, 15), 14, Color(0.88, 0.65, 0.18, 0.75))
+	draw_circle(btns["BOW"].position + Vector2(13, 13), 12, Color(0.2, 0.62, 0.88, 0.75))
 
 func draw_ellipse_shadow(p: Vector2):
 	draw_rect(Rect2(p - Vector2(5, 1), Vector2(10, 3)), Color(0, 0, 0, 0.35))
